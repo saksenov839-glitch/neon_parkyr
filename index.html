@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NEON RUNNER // 2D Parkour</title>
+    <title>NEON RUNNER // Endless Parkour</title>
     <style>
         :root {
             --bg-dark: #07070d;
@@ -84,7 +84,12 @@
             text-shadow: 0 0 8px rgba(0, 243, 255, 0.6);
         }
 
-        .hud-item.deaths span {
+        .hud-item.record span {
+            color: var(--neon-green);
+            text-shadow: 0 0 8px rgba(0, 255, 102, 0.6);
+        }
+
+        .hud-item.speed span {
             color: var(--neon-pink);
             text-shadow: 0 0 8px rgba(255, 0, 127, 0.6);
         }
@@ -145,14 +150,13 @@
             box-shadow: 0 0 15px var(--neon-pink);
         }
 
-        /* Оверлей победы / старта */
         .overlay {
             position: absolute;
             top: 56px;
             left: 12px;
             width: 900px;
             height: 480px;
-            background: rgba(6, 6, 11, 0.85);
+            background: rgba(6, 6, 11, 0.86);
             backdrop-filter: blur(4px);
             border-radius: 8px;
             display: flex;
@@ -161,7 +165,7 @@
             justify-content: center;
             text-align: center;
             z-index: 10;
-            transition: opacity 0.3s;
+            transition: opacity 0.25s;
         }
 
         .overlay.hidden {
@@ -171,8 +175,8 @@
 
         .overlay h2 {
             font-size: 2.4rem;
-            color: var(--neon-green);
-            text-shadow: 0 0 15px var(--neon-green);
+            color: var(--neon-cyan);
+            text-shadow: 0 0 15px var(--neon-cyan);
             margin-bottom: 10px;
             letter-spacing: 2px;
         }
@@ -181,6 +185,8 @@
             color: #cbd5e1;
             margin-bottom: 24px;
             font-size: 1.1rem;
+            max-width: 520px;
+            line-height: 1.5;
         }
 
         .btn-play {
@@ -206,32 +212,32 @@
 <body>
 
     <header>
-        <h1>NEON PARKOUR</h1>
-        <div class="subtitle">Доберись до зелёного портала</div>
+        <h1>NEON PARKOUR // ENDLESS</h1>
+        <div class="subtitle">Бесконечная трасса до первой ошибки</div>
     </header>
 
     <div class="game-wrapper">
         <div class="hud">
-            <div class="hud-item">УРОВЕНЬ: <span id="lvl-display">1 / 3</span></div>
-            <div class="hud-item">ВРЕМЯ: <span id="time-display">0.0 с</span></div>
-            <div class="hud-item deaths">ПОПЫТКИ: <span id="deaths-display">0</span></div>
+            <div class="hud-item">ДИСТАНЦИЯ: <span id="dist-display">0 м</span></div>
+            <div class="hud-item speed">СКОРОСТЬ: <span id="speed-display">1.0x</span></div>
+            <div class="hud-item record">РЕКОРД: <span id="best-display">0 м</span></div>
         </div>
 
         <canvas id="gameCanvas" width="900" height="480"></canvas>
 
         <div id="overlay" class="overlay">
-            <h2 id="overlay-title">ГОТОВ К ЗАБЕГУ?</h2>
-            <p id="overlay-desc">Используй двойной прыжок и подкат, чтобы обойти лазеры и пропасти.</p>
-            <button class="btn-play" id="start-btn">ИГРАТЬ</button>
+            <h2 id="overlay-title">БЕСКОНЕЧНЫЙ ЗАБЕГ</h2>
+            <p id="overlay-desc">Прыгай через пропасти, делай двойной прыжок и проскальзывай под барьерами. Одна ошибка — и всё заново.</p>
+            <button class="btn-play" id="start-btn">СТАРТ</button>
         </div>
 
         <div class="controls-bar">
             <div class="keys">
-                <div><span class="key-badge">A</span><span class="key-badge">D</span> / <span class="key-badge">◄</span><span class="key-badge">►</span> Бег</div>
                 <div><span class="key-badge">W</span> / <span class="key-badge">SPACE</span> Прыжок (x2)</div>
                 <div><span class="key-badge">S</span> / <span class="key-badge">SHIFT</span> Подкат</div>
+                <div><span class="key-badge">A</span><span class="key-badge">D</span> Коррекция скорости</div>
             </div>
-            <button class="btn-restart" id="reset-btn">Рестарт [R]</button>
+            <button class="btn-restart" id="reset-btn">Заново [R]</button>
         </div>
     </div>
 
@@ -240,9 +246,9 @@
         const ctx = canvas.getContext('2d');
 
         // Элементы интерфейса
-        const lvlDisplay = document.getElementById('lvl-display');
-        const timeDisplay = document.getElementById('time-display');
-        const deathsDisplay = document.getElementById('deaths-display');
+        const distDisplay = document.getElementById('dist-display');
+        const speedDisplay = document.getElementById('speed-display');
+        const bestDisplay = document.getElementById('best-display');
         const overlay = document.getElementById('overlay');
         const overlayTitle = document.getElementById('overlay-title');
         const overlayDesc = document.getElementById('overlay-desc');
@@ -250,23 +256,28 @@
         const resetBtn = document.getElementById('reset-btn');
 
         // Физика и константы
-        const GRAVITY = 0.65;
-        const FRICTION = 0.82;
-        const MOVE_ACCEL = 1.1;
-        const MAX_SPEED = 6.5;
-        const JUMP_FORCE = -12.5;
-        const DOUBLE_JUMP_FORCE = -11;
-        const SLIDE_SPEED = 11.5;
+        const GRAVITY = 0.68;
+        const JUMP_FORCE = -12.8;
+        const DOUBLE_JUMP_FORCE = -11.2;
+        const BASE_RUN_SPEED = 6.2;
+
+        // Рекорд из памяти браузера
+        let bestDistance = Number(localStorage.getItem('neon_parkour_best')) || 0;
+        bestDisplay.textContent = `${bestDistance} м`;
 
         // Состояние игры
-        let currentLevel = 0;
-        let deaths = 0;
-        let startTime = 0;
-        let elapsedTime = 0;
         let gameRunning = false;
+        let distance = 0;
+        let speedMultiplier = 1.0;
         let cameraX = 0;
         let particles = [];
         let trail = [];
+
+        // Генератор мира
+        let platforms = [];
+        let hazards = [];
+        let generatedUntilX = 0;
+        let lastPlatformY = 380;
 
         // Управление
         const keys = {
@@ -278,7 +289,7 @@
 
         // Игрок
         const player = {
-            x: 80,
+            x: 120,
             y: 300,
             w: 28,
             h: 46,
@@ -289,137 +300,147 @@
             grounded: false,
             jumpsLeft: 2,
             isSliding: false,
-            slideTimer: 0,
-            facing: 1,
-            spawnX: 80,
-            spawnY: 300
+            slideTimer: 0
         };
 
-        // Уровни
-        // Типы объектов:
-        // platforms: обычные блоки {x, y, w, h}
-        // hazards: розовые лазеры/шипы (убивают при касании) {x, y, w, h}
-        // checkpoints: синие маяки {x, y, w, h, active}
-        // goal: зелёный портал финиша {x, y, w, h}
-        const levels = [
-            // УРОВЕНЬ 1: Основы прыжков и подкатов
-            {
-                spawn: { x: 80, y: 320 },
-                platforms: [
-                    { x: 0, y: 400, w: 600, h: 80 },
-                    // Барьер для подката (щель снизу 26px, игрок в подкате 22px)
-                    { x: 350, y: 260, w: 90, h: 114 },
-                    // Платформы после первой пропасти
-                    { x: 700, y: 380, w: 350, h: 100 },
-                    { x: 1150, y: 310, w: 220, h: 25 },
-                    { x: 1480, y: 240, w: 250, h: 25 },
-                    // Платформа с чекпоинтом и подкатом
-                    { x: 1850, y: 360, w: 750, h: 120 },
-                    { x: 2150, y: 200, w: 180, h: 134 }, // Подкат!
-                    // Финишная зона
-                    { x: 2720, y: 320, w: 300, h: 160 }
-                ],
-                hazards: [
-                    { x: 880, y: 364, w: 40, h: 16 },
-                    { x: 2020, y: 344, w: 45, h: 16 },
-                    { x: 2430, y: 344, w: 50, h: 16 }
-                ],
-                checkpoints: [
-                    { x: 1900, y: 300, w: 16, h: 60, active: false }
-                ],
-                goal: { x: 2920, y: 230, w: 45, h: 90 }
-            },
+        // Генерация следующего куска бесконечной трассы
+        function generateChunk() {
+            // 1. Случайная пропасть (чем выше скорость, тем чуть шире)
+            const minGap = 90 + speedMultiplier * 20;
+            const maxGap = 190 + speedMultiplier * 45;
+            const gap = Math.floor(minGap + Math.random() * (maxGap - minGap));
+            const startX = generatedUntilX + gap;
 
-            // УРОВЕНЬ 2: Двойные прыжки над пропастями и серия подкатов
-            {
-                spawn: { x: 60, y: 300 },
-                platforms: [
-                    { x: 0, y: 380, w: 420, h: 100 },
-                    // Островки для двойного прыжка
-                    { x: 560, y: 330, w: 140, h: 25 },
-                    { x: 850, y: 270, w: 140, h: 25 },
-                    { x: 1140, y: 340, w: 160, h: 25 },
-                    // Длинная платформа с лазерами и подкатами
-                    { x: 1420, y: 380, w: 950, h: 100 },
-                    { x: 1650, y: 210, w: 120, h: 144 }, // Подкат 1
-                    { x: 1950, y: 210, w: 160, h: 144 }, // Подкат 2
-                    // Финальный подъем
-                    { x: 2500, y: 310, w: 160, h: 25 },
-                    { x: 2780, y: 230, w: 160, h: 25 },
-                    { x: 3060, y: 160, w: 280, h: 320 }
-                ],
-                hazards: [
-                    { x: 280, y: 364, w: 50, h: 16 },
-                    { x: 1830, y: 364, w: 45, h: 16 },
-                    { x: 2220, y: 364, w: 60, h: 16 }
-                ],
-                checkpoints: [
-                    { x: 1470, y: 320, w: 16, h: 60, active: false }
-                ],
-                goal: { x: 3240, y: 70, w: 45, h: 90 }
-            },
+            // 2. Высота новой платформы (чтобы всегда можно было допрыгнуть)
+            let deltaY = (Math.random() - 0.52) * 140;
+            let newY = Math.max(210, Math.min(410, lastPlatformY + deltaY));
 
-            // УРОВЕНЬ 3: Испытание скорости и реакции
-            {
-                spawn: { x: 60, y: 320 },
-                platforms: [
-                    { x: 0, y: 400, w: 520, h: 80 },
-                    { x: 260, y: 230, w: 110, h: 144 }, // Подкат сразу со старта
-                    { x: 660, y: 340, w: 120, h: 20 },
-                    { x: 930, y: 270, w: 120, h: 20 },
-                    { x: 1200, y: 200, w: 120, h: 20 },
-                    // Платформа с чекпоинтом
-                    { x: 1460, y: 360, w: 880, h: 120 },
-                    { x: 1720, y: 180, w: 240, h: 154 }, // Длинный туннель для подката
-                    // Финальные островки
-                    { x: 2480, y: 320, w: 110, h: 20 },
-                    { x: 2740, y: 250, w: 110, h: 20 },
-                    { x: 3000, y: 300, w: 320, h: 180 }
-                ],
-                hazards: [
-                    { x: 430, y: 384, w: 45, h: 16 },
-                    { x: 1600, y: 344, w: 50, h: 16 },
-                    { x: 2050, y: 344, w: 55, h: 16 },
-                    { x: 2210, y: 344, w: 55, h: 16 }
-                ],
-                checkpoints: [
-                    { x: 1500, y: 300, w: 16, h: 60, active: false }
-                ],
-                goal: { x: 3220, y: 210, w: 45, h: 90 }
+            // 3. Выбор типа секции
+            const pattern = Math.random();
+
+            if (pattern < 0.35) {
+                // ТИП А: Платформа с барьером для подката
+                const platW = 420 + Math.floor(Math.random() * 220);
+                platforms.push({ x: startX, y: newY, w: platW, h: 500 - newY });
+
+                // Висячий блок над платформой (щель снизу 27px, игрок в подкате 22px)
+                const blockerW = 110 + Math.floor(Math.random() * 80);
+                const blockerX = startX + Math.floor((platW - blockerW) * 0.55);
+                const blockerHeight = 140;
+                platforms.push({
+                    x: blockerX,
+                    y: newY - 27 - blockerHeight,
+                    w: blockerW,
+                    h: blockerHeight
+                });
+
+                generatedUntilX = startX + platW;
+            } else if (pattern < 0.7) {
+                // ТИП Б: Длинная платформа с лазерными шипами
+                const platW = 480 + Math.floor(Math.random() * 320);
+                platforms.push({ x: startX, y: newY, w: platW, h: 500 - newY });
+
+                // Первый лазер
+                const haz1X = startX + 140 + Math.floor(Math.random() * 60);
+                hazards.push({ x: haz1X, y: newY - 16, w: 42, h: 16 });
+
+                // Второй лазер, если платформа длинная
+                if (platW > 620) {
+                    const haz2X = haz1X + 230 + Math.floor(Math.random() * 70);
+                    if (haz2X + 80 < startX + platW) {
+                        hazards.push({ x: haz2X, y: newY - 16, w: 46, h: 16 });
+                    }
+                }
+
+                generatedUntilX = startX + platW;
+            } else {
+                // ТИП В: Серия воздушных островков для паркура и двойного прыжка
+                const count = 2 + Math.floor(Math.random() * 2);
+                let curX = startX;
+                let curY = newY;
+
+                for (let i = 0; i < count; i++) {
+                    const islandW = 130 + Math.floor(Math.random() * 70);
+                    platforms.push({ x: curX, y: curY, w: islandW, h: 24 });
+
+                    if (i < count - 1) {
+                        curX += islandW + 110 + Math.floor(Math.random() * 95);
+                        curY = Math.max(190, Math.min(390, curY + (Math.random() - 0.5) * 110));
+                    } else {
+                        generatedUntilX = curX + islandW;
+                        newY = curY;
+                    }
+                }
             }
-        ];
 
-        // Загрузка уровня
-        function loadLevel(index) {
-            currentLevel = index;
-            const lvl = levels[currentLevel];
-            player.spawnX = lvl.spawn.x;
-            player.spawnY = lvl.spawn.y;
-            
-            // Сброс чекпоинтов
-            lvl.checkpoints.forEach(cp => cp.active = false);
-            
-            respawnPlayer(false);
-            lvlDisplay.textContent = `${currentLevel + 1} / ${levels.length}`;
+            lastPlatformY = newY;
         }
 
-        // Возрождение игрока
-        function respawnPlayer(countDeath = true) {
-            if (countDeath) {
-                deaths++;
-                deathsDisplay.textContent = deaths;
-                spawnParticles(player.x + player.w / 2, player.y + player.h / 2, '#ff007f', 25);
+        // Очистка старых объектов позади камеры
+        function cleanupWorld() {
+            const limitX = cameraX - 300;
+            platforms = platforms.filter(p => p.x + p.w > limitX);
+            hazards = hazards.filter(h => h.x + h.w > limitX);
+        }
+
+        // Сброс и старт забега
+        function startRun() {
+            platforms = [
+                // Безопасная стартовая платформа
+                { x: 0, y: 380, w: 750, h: 120 }
+            ];
+            hazards = [];
+            generatedUntilX = 750;
+            lastPlatformY = 380;
+
+            // Предзагрузка трассы вперёд
+            while (generatedUntilX < 2500) {
+                generateChunk();
             }
 
-            player.x = player.spawnX;
-            player.y = player.spawnY;
-            player.vx = 0;
+            player.x = 120;
+            player.y = 300;
+            player.vx = BASE_RUN_SPEED;
             player.vy = 0;
             player.h = player.normalH;
             player.isSliding = false;
             player.slideTimer = 0;
             player.jumpsLeft = 2;
+
+            distance = 0;
+            speedMultiplier = 1.0;
+            cameraX = 0;
+            particles = [];
             trail = [];
+
+            distDisplay.textContent = '0 м';
+            speedDisplay.textContent = '1.0x';
+
+            overlay.classList.add('hidden');
+            gameRunning = true;
+        }
+
+        // Конец забега при смерти
+        function gameOver() {
+            if (!gameRunning) return;
+            gameRunning = false;
+
+            spawnParticles(player.x + player.w / 2, player.y + player.h / 2, '#ff007f', 35);
+
+            let isNewRecord = false;
+            if (distance > bestDistance) {
+                bestDistance = distance;
+                localStorage.setItem('neon_parkour_best', bestDistance);
+                bestDisplay.textContent = `${bestDistance} м`;
+                isNewRecord = true;
+            }
+
+            overlayTitle.textContent = isNewRecord ? 'НОВЫЙ РЕКОРД!' : 'ЗАБЕГ ОКОНЧЕН';
+            overlayTitle.style.color = isNewRecord ? '#00ff66' : '#ff007f';
+            overlayTitle.style.textShadow = isNewRecord ? '0 0 15px #00ff66' : '0 0 15px #ff007f';
+            overlayDesc.textContent = `Ты пробежал ${distance} м на скорости ${speedMultiplier.toFixed(1)}x. Попробуй побить рекорд!`;
+            startBtn.textContent = 'ЕЩЁ РАЗ';
+            overlay.classList.remove('hidden');
         }
 
         // Генерация неоновых частиц
@@ -446,16 +467,15 @@
                    a.y + a.h > b.y;
         }
 
-        // Проверка, можно ли встать из подката (нет ли потолка над головой)
+        // Проверка, нет ли потолка над головой перед выходом из подката
         function canStandUp() {
-            const lvl = levels[currentLevel];
             const testBox = {
                 x: player.x,
                 y: player.y - (player.normalH - player.slideH),
                 w: player.w,
                 h: player.normalH
             };
-            for (let plat of lvl.platforms) {
+            for (let plat of platforms) {
                 if (checkAABB(testBox, plat)) {
                     return false;
                 }
@@ -467,11 +487,10 @@
         function startSlide() {
             if (!player.isSliding && player.grounded) {
                 player.isSliding = true;
-                player.slideTimer = 26; // длительность импульса подката
+                player.slideTimer = 28;
                 player.y += (player.normalH - player.slideH);
                 player.h = player.slideH;
-                player.vx = player.facing * SLIDE_SPEED;
-                spawnParticles(player.x + player.w / 2, player.y + player.h, '#00f3ff', 8);
+                spawnParticles(player.x + player.w / 2, player.y + player.h, '#b537f2', 10);
             }
         }
 
@@ -499,18 +518,27 @@
             } else if (player.jumpsLeft > 0) {
                 player.vy = DOUBLE_JUMP_FORCE;
                 player.jumpsLeft = 0;
-                // Кольцо частиц при двойном прыжке
                 spawnParticles(player.x + player.w / 2, player.y + player.h, '#b537f2', 16);
             }
         }
 
-        // Обработка клавиатуры
+        // Клавиатура
         window.addEventListener('keydown', (e) => {
             if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
                 e.preventDefault();
             }
 
-            if (!gameRunning) return;
+            if (e.code === 'KeyR') {
+                startRun();
+                return;
+            }
+
+            if (!gameRunning) {
+                if (e.code === 'Space' || e.code === 'Enter') {
+                    startRun();
+                }
+                return;
+            }
 
             if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.left = true;
             if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = true;
@@ -524,10 +552,6 @@
                 keys.down = true;
                 startSlide();
             }
-
-            if (e.code === 'KeyR') {
-                respawnPlayer(true);
-            }
         });
 
         window.addEventListener('keyup', (e) => {
@@ -539,64 +563,53 @@
             }
         });
 
-        // Обновление логики (каждый кадр)
+        // Обновление логики
         function update() {
+            // Обновление частиц работает всегда (даже после смерти для красивого взрыва)
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= p.decay;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
             if (!gameRunning) return;
 
-            const lvl = levels[currentLevel];
+            // Дистанция и плавный рост сложности
+            distance = Math.max(0, Math.floor((player.x - 120) / 25));
+            speedMultiplier = Math.min(2.1, 1.0 + distance * 0.0012);
 
-            // Таймер
-            elapsedTime = ((performance.now() - startTime) / 1000).toFixed(1);
-            timeDisplay.textContent = `${elapsedTime} с`;
+            distDisplay.textContent = `${distance} м`;
+            speedDisplay.textContent = `${speedMultiplier.toFixed(1)}x`;
 
-            // Логика подката
+            // Авто-бег вперёд + небольшая ручная коррекция (A / D)
+            let targetVx = BASE_RUN_SPEED * speedMultiplier;
+            if (keys.left) targetVx *= 0.72;
+            if (keys.right) targetVx *= 1.22;
+            if (player.isSliding) targetVx *= 1.15;
+
+            player.vx = targetVx;
+
+            // Таймер подката
             if (player.isSliding) {
                 player.slideTimer--;
-                player.vx *= 0.96; // медленное затухание скорости в подкате
                 if (player.slideTimer <= 0 && !keys.down) {
                     stopSlide();
-                } else if (player.slideTimer <= 0 && keys.down) {
-                    // Если игрок держит кнопку вниз под низким потолком, продолжаем ползти
-                    player.vx = player.facing * 4.5;
                 }
-            } else {
-                // Обычный бег
-                if (keys.left) {
-                    player.vx -= MOVE_ACCEL;
-                    player.facing = -1;
-                }
-                if (keys.right) {
-                    player.vx += MOVE_ACCEL;
-                    player.facing = 1;
-                }
-                if (!keys.left && !keys.right) {
-                    player.vx *= FRICTION;
-                }
-                // Ограничение максимальной скорости
-                if (player.vx > MAX_SPEED) player.vx = MAX_SPEED;
-                if (player.vx < -MAX_SPEED) player.vx = -MAX_SPEED;
             }
 
             // Гравитация
             player.vy += GRAVITY;
             if (player.vy > 16) player.vy = 16;
 
-            // Движение по X и коллизии со стенами
+            // Движение по X и проверка столкновения со стеной (врезался в торец = проигрыш)
             player.x += player.vx;
-            if (player.x < 0) {
-                player.x = 0;
-                player.vx = 0;
-            }
-
-            for (let plat of lvl.platforms) {
+            for (let plat of platforms) {
                 if (checkAABB(player, plat)) {
-                    if (player.vx > 0) {
-                        player.x = plat.x - player.w;
-                        player.vx = 0;
-                    } else if (player.vx < 0) {
-                        player.x = plat.x + plat.w;
-                        player.vx = 0;
-                    }
+                    // Если упёрся в стену спереди — смерть
+                    gameOver();
+                    return;
                 }
             }
 
@@ -604,7 +617,7 @@
             player.y += player.vy;
             player.grounded = false;
 
-            for (let plat of lvl.platforms) {
+            for (let plat of platforms) {
                 if (checkAABB(player, plat)) {
                     if (player.vy > 0) {
                         player.y = plat.y - player.h;
@@ -619,72 +632,40 @@
             }
 
             // Падение в пропасть
-            if (player.y > canvas.height + 60) {
-                respawnPlayer(true);
+            if (player.y > canvas.height + 50) {
+                gameOver();
+                return;
             }
 
-            // Столкновение с лазерами/шипами
-            for (let haz of lvl.hazards) {
+            // Касание лазеров
+            for (let haz of hazards) {
                 if (checkAABB(player, haz)) {
-                    respawnPlayer(true);
+                    gameOver();
                     return;
                 }
             }
 
-            // Активация чекпоинтов
-            for (let cp of lvl.checkpoints) {
-                if (!cp.active && checkAABB(player, cp)) {
-                    cp.active = true;
-                    player.spawnX = cp.x;
-                    player.spawnY = cp.y + cp.h - player.normalH;
-                    spawnParticles(cp.x + cp.w / 2, cp.y + cp.h / 2, '#00f3ff', 20);
-                }
+            // Генерация мира вперёд и удаление пройденного позади
+            while (generatedUntilX < player.x + 1800) {
+                generateChunk();
             }
+            cleanupWorld();
 
-            // Достижение финиша
-            if (checkAABB(player, lvl.goal)) {
-                spawnParticles(lvl.goal.x + lvl.goal.w / 2, lvl.goal.y + lvl.goal.h / 2, '#00ff66', 35);
-                if (currentLevel + 1 < levels.length) {
-                    loadLevel(currentLevel + 1);
-                } else {
-                    // Победа во всей игре
-                    gameRunning = false;
-                    overlayTitle.textContent = 'ПОБЕДА!';
-                    overlayTitle.style.color = '#00ff66';
-                    overlayDesc.textContent = `Все уровни пройдены за ${elapsedTime} с! Попыток: ${deaths}`;
-                    startBtn.textContent = 'ИГРАТЬ СНОВА';
-                    overlay.classList.remove('hidden');
-                }
-                return;
-            }
+            // Камера плавно следует за игроком
+            cameraX = player.x - 160;
 
-            // Плавная камера
-            const targetCamX = player.x - canvas.width * 0.32;
-            cameraX += (targetCamX - cameraX) * 0.12;
-            if (cameraX < 0) cameraX = 0;
-
-            // Неоновый шлейф за игроком
+            // Неоновый шлейф
             trail.push({ x: player.x, y: player.y, w: player.w, h: player.h, alpha: 0.45 });
             if (trail.length > 8) trail.shift();
             trail.forEach(t => t.alpha *= 0.82);
-
-            // Обновление частиц
-            for (let i = particles.length - 1; i >= 0; i--) {
-                let p = particles[i];
-                p.x += p.vx;
-                p.y += p.vy;
-                p.life -= p.decay;
-                if (p.life <= 0) particles.splice(i, 1);
-            }
         }
 
-        // Отрисовка игры
+        // Отрисовка
         function draw() {
-            // Очистка фона
             ctx.fillStyle = '#06060b';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-            // Фоновая киберпанк-сетка с параллаксом
+            // Киберпанк-сетка на фоне
             ctx.strokeStyle = 'rgba(0, 243, 255, 0.06)';
             ctx.lineWidth = 1;
             const gridSize = 50;
@@ -706,15 +687,11 @@
             ctx.save();
             ctx.translate(-cameraX, 0);
 
-            const lvl = levels[currentLevel];
-
-            // Отрисовка платформ
-            for (let plat of lvl.platforms) {
-                // Тёмное тело платформы
+            // Платформы
+            for (let plat of platforms) {
                 ctx.fillStyle = '#0d111f';
                 ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
 
-                // Неоновая обводка
                 ctx.shadowBlur = 12;
                 ctx.shadowColor = '#00f3ff';
                 ctx.strokeStyle = '#00f3ff';
@@ -723,62 +700,42 @@
                 ctx.shadowBlur = 0;
             }
 
-            // Отрисовка чекпоинтов
-            for (let cp of lvl.checkpoints) {
-                ctx.shadowBlur = cp.active ? 18 : 6;
-                ctx.shadowColor = cp.active ? '#00f3ff' : '#475569';
-                ctx.fillStyle = cp.active ? '#00f3ff' : '#334155';
-                ctx.fillRect(cp.x, cp.y, cp.w, cp.h);
-                ctx.shadowBlur = 0;
-            }
-
-            // Отрисовка опасных зон (лазеры/шипы)
-            for (let haz of lvl.hazards) {
+            // Лазеры
+            for (let haz of hazards) {
                 ctx.shadowBlur = 15;
                 ctx.shadowColor = '#ff007f';
                 ctx.fillStyle = '#ff007f';
                 ctx.fillRect(haz.x, haz.y, haz.w, haz.h);
                 
-                // Яркая сердцевина лазера
                 ctx.fillStyle = '#ffffff';
                 ctx.fillRect(haz.x + 3, haz.y + 4, haz.w - 6, haz.h - 8);
                 ctx.shadowBlur = 0;
             }
 
-            // Отрисовка финишного портала
-            const g = lvl.goal;
-            ctx.shadowBlur = 25;
-            ctx.shadowColor = '#00ff66';
-            ctx.strokeStyle = '#00ff66';
-            ctx.lineWidth = 3;
-            ctx.strokeRect(g.x, g.y, g.w, g.h);
-            ctx.fillStyle = 'rgba(0, 255, 102, 0.25)';
-            ctx.fillRect(g.x, g.y, g.w, g.h);
-            ctx.shadowBlur = 0;
-
-            // Отрисовка шлейфа игрока
+            // Шлейф игрока
             for (let t of trail) {
                 ctx.fillStyle = `rgba(0, 243, 255, ${t.alpha * 0.4})`;
                 ctx.fillRect(t.x, t.y, t.w, t.h);
             }
 
-            // Отрисовка игрока
-            ctx.shadowBlur = 16;
-            ctx.shadowColor = player.isSliding ? '#b537f2' : '#00f3ff';
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(player.x, player.y, player.w, player.h);
-            
-            ctx.strokeStyle = player.isSliding ? '#b537f2' : '#00f3ff';
-            ctx.lineWidth = 2.5;
-            ctx.strokeRect(player.x, player.y, player.w, player.h);
-            
-            // Неоновый визор (глаз), показывающий направление взгляда
-            ctx.fillStyle = '#ff007f';
-            const eyeX = player.facing === 1 ? player.x + player.w - 10 : player.x + 3;
-            ctx.fillRect(eyeX, player.y + 6, 7, 4);
-            ctx.shadowBlur = 0;
+            // Игрок (рисуем только пока жив)
+            if (gameRunning) {
+                ctx.shadowBlur = 16;
+                ctx.shadowColor = player.isSliding ? '#b537f2' : '#00f3ff';
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(player.x, player.y, player.w, player.h);
+                
+                ctx.strokeStyle = player.isSliding ? '#b537f2' : '#00f3ff';
+                ctx.lineWidth = 2.5;
+                ctx.strokeRect(player.x, player.y, player.w, player.h);
+                
+                // Неоновый визор
+                ctx.fillStyle = '#ff007f';
+                ctx.fillRect(player.x + player.w - 10, player.y + 6, 7, 4);
+                ctx.shadowBlur = 0;
+            }
 
-            // Отрисовка частиц
+            // Частицы
             for (let p of particles) {
                 ctx.globalAlpha = p.life;
                 ctx.fillStyle = p.color;
@@ -792,31 +749,17 @@
             ctx.restore();
         }
 
-        // Главный игровой цикл
         function gameLoop() {
             update();
             draw();
             requestAnimationFrame(gameLoop);
         }
 
-        // Кнопки управления игрой
-        startBtn.addEventListener('click', () => {
-            deaths = 0;
-            deathsDisplay.textContent = '0';
-            startTime = performance.now();
-            loadLevel(0);
-            overlay.classList.add('hidden');
-            gameRunning = true;
-        });
+        startBtn.addEventListener('click', startRun);
+        resetBtn.addEventListener('click', startRun);
 
-        resetBtn.addEventListener('click', () => {
-            if (gameRunning) {
-                respawnPlayer(true);
-            }
-        });
-
-        // Инициализация стартового кадра
-        loadLevel(0);
+        // Стартовый фон
+        platforms = [{ x: 0, y: 380, w: 950, h: 120 }];
         gameLoop();
     </script>
 </body>
