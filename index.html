@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>NEON PARKOUR // Jetpack Edition</title>
+<title>NEON PARKOUR // Vertical & Save Fix</title>
 <style>
 :root{--bg:#07070d;--panel:#0f101a;--cyan:#00f3ff;--pink:#ff007f;--purple:#b537f2;--green:#00ff66;--gold:#ffd700;--orange:#ff6b00;--text:#e2e8f0}
 *{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -83,7 +83,7 @@ h1{font-size:1.35rem;letter-spacing:2px}
 <body>
 <header>
 <h1>NEON PARKOUR</h1>
-<div class="subtitle">20 уровней • Реактивный ранец • 24 скина с узорами • 18 аксессуаров</div>
+<div class="subtitle">Вертикальные шахты • 20 уровней • Автосохранение • 24 скина и 18 аксессуаров</div>
 </header>
 <div class="game-wrapper">
 <div class="hud">
@@ -103,7 +103,7 @@ h1{font-size:1.35rem;letter-spacing:2px}
 <canvas id="gameCanvas" width="900" height="480"></canvas>
 <div id="menu-screen" class="screen">
 <h2>NEON PARKOUR</h2>
-<p>Хватай реактивный ранец как в Subway Surfers, собирай монеты в небе и открой все 24 скина и 18 аксессуаров!</p>
+<p>Упал в яму перед финишем? Выбирайся по вертикальной шахте с помощью прыжков от стен! Весь прогресс теперь надёжно сохраняется.</p>
 <div class="menu-buttons">
 <button class="btn-main" id="btn-goto-levels">УРОВНИ (1–20)</button>
 <button class="btn-main endless" id="btn-start-endless">БЕСКОНЕЧНЫЙ РЕЖИМ</button>
@@ -112,7 +112,7 @@ h1{font-size:1.35rem;letter-spacing:2px}
 </div>
 <div id="levels-screen" class="screen hidden">
 <h2>ВЫБОР УРОВНЯ (20)</h2>
-<p>Пройди все 20 уровней с ранцами, телепортами, движущимися платформами и мигающими лазерами!</p>
+<p>Разные биомы и испытания: глубокие ямы с вертикальным паркуром, высокие башни, телепорты и ранцы!</p>
 <div class="levels-grid" id="levels-grid"></div>
 <button class="btn-back" id="btn-back-from-levels">← В меню</button>
 </div>
@@ -148,7 +148,7 @@ h1{font-size:1.35rem;letter-spacing:2px}
 <div class="controls-bar">
 <div class="keys">
 <div><span class="key-badge">A</span><span class="key-badge">D</span> Бег</div>
-<div><span class="key-badge">SPACE</span> Прыжок (x2 / стена)</div>
+<div><span class="key-badge">SPACE</span> Прыжок (x2 / от стены)</div>
 <div><span class="key-badge">S</span>/<span class="key-badge">SHIFT</span> Подкат</div>
 </div>
 <button class="btn-restart" id="reset-btn">Рестарт [R]</button>
@@ -196,12 +196,25 @@ function updateSynth(now){
 soundBtn.onclick=()=>{soundEnabled=!soundEnabled;soundBtn.textContent=soundEnabled?'🔊 ЗВУК':'🔇 БЕЗ ЗВУКА';soundBtn.classList.toggle('muted',!soundEnabled);if(soundEnabled)initAudio();};
 const GRAVITY=0.65,FRICTION=0.82,MOVE_ACCEL=1.15,MAX_SPEED=6.8,JUMP_FORCE=-12.5,DOUBLE_JUMP_FORCE=-11.2,BOUNCE_FORCE=-18.5,SLIDE_SPEED=11.8;
 
-let saveData=JSON.parse(localStorage.getItem('neon_parkour_save_v4'))||{
-    coins:0,bestEndless:0,unlockedLevel:1,completedLevels:[],
-    ownedSkins:['cyan'],equippedSkin:'cyan',
-    ownedAccs:['none'],equippedAcc:'none'
-};
-function saveProgress(){localStorage.setItem('neon_parkour_save_v4',JSON.stringify(saveData));updateTopHUD();}
+const SAVE_KEY='neon_parkour_master_save';
+function loadSaveData(){
+    let d=JSON.parse(localStorage.getItem(SAVE_KEY));
+    if(!d){
+        const oldKeys=['neon_parkour_save_v4','neon_parkour_save_v3','neon_parkour_save_v2','neon_parkour_save_v1'];
+        for(let k of oldKeys){
+            let old=JSON.parse(localStorage.getItem(k));
+            if(old){d=old;break;}
+        }
+    }
+    return Object.assign({
+        coins:0,bestEndless:0,unlockedLevel:1,completedLevels:[],
+        ownedSkins:['cyan'],equippedSkin:'cyan',
+        ownedAccs:['none'],equippedAcc:'none'
+    },d||{});
+}
+let saveData=loadSaveData();
+function saveProgress(){localStorage.setItem(SAVE_KEY,JSON.stringify(saveData));updateTopHUD();}
+saveProgress();
 
 const SKINS=[
     {id:'cyan',name:'Кибер-старт',price:0,body:'#ffffff',glow:'#00f3ff',visor:'#ff007f',trail:'0,243,255',pat:'none'},
@@ -258,8 +271,6 @@ function updateTopHUD(){coinsDisplay.textContent=saveData.coins;bestDisplay.text
 function drawCharacter(c,x,y,w,h,skin,accId,facing,sliding,now,flyingJet=false){
     const glow=flyingJet?'#ff6b00':(sliding?'#b537f2':skin.glow);
     c.save();
-
-    // Активный ранец при полёте или декоративный ранец
     if(flyingJet||accId==='jetpack'){
         c.fillStyle=flyingJet?'#ff6b00':'#334155';c.strokeStyle=flyingJet?'#fde047':'#38bdf8';c.lineWidth=1.5;
         const jx=facing===1?x-9:x+w+1;
@@ -278,7 +289,6 @@ function drawCharacter(c,x,y,w,h,skin,accId,facing,sliding,now,flyingJet=false){
         c.beginPath();c.moveTo(facing===1?x:x+w,y+8);c.lineTo(cx,y+h+wave);c.lineTo(facing===1?x:x+w,y+h);c.closePath();c.fill();c.stroke();
     }
 
-    // Тело и узор скина
     c.shadowBlur=14;c.shadowColor=glow;
     if(skin.pat==='grad'||skin.pat==='magma'){
         const g=c.createLinearGradient(x,y,x,y+h);
@@ -306,13 +316,10 @@ function drawCharacter(c,x,y,w,h,skin,accId,facing,sliding,now,flyingJet=false){
     c.restore();
 
     c.strokeStyle=glow;c.lineWidth=2.2;c.strokeRect(x,y,w,h);
-
-    // Визор
     c.fillStyle=skin.visor;
     const eyeX=facing===1?x+w-10:x+3;
     c.fillRect(eyeX,y+6,7,4);
 
-    // Головные аксессуары
     if(accId==='crown'){
         c.fillStyle='#ffd700';c.beginPath();c.moveTo(x+3,y);c.lineTo(x+3,y-8);c.lineTo(x+9,y-4);c.lineTo(x+14,y-10);c.lineTo(x+19,y-4);c.lineTo(x+w-3,y-8);c.lineTo(x+w-3,y);c.fill();
     }else if(accId==='horns'){
@@ -352,8 +359,7 @@ function drawCharacter(c,x,y,w,h,skin,accId,facing,sliding,now,flyingJet=false){
     }
     c.restore();
 }
-
-let gameMode='menu',currentLevelIndex=0,gameRunning=false,runCoins=0,maxDistance=0,cameraX=0,particles=[],trail=[];
+let gameMode='menu',currentLevelIndex=0,gameRunning=false,runCoins=0,maxDistance=0,cameraX=0,cameraY=0,particles=[],trail=[];
 let platforms=[],movingPlats=[],hazards=[],coins=[],bouncePads=[],boostPads=[],portals=[],magnets=[],jetpacks=[],goal=null,generatedUntilX=0,lastPlatformY=380;
 const keys={left:false,right:false,up:false,down:false};
 
@@ -363,112 +369,146 @@ const player={
     wallDir:0,magnetTimer:0,jetpackTimer:0,tpCooldown:0
 };
 
-// Спавн небесной дорожки монет для джетпака (как в Subway Surfers)
-function spawnSkyCoinTrail(startX){
+function spawnSkyCoinTrail(startX,baseY){
     for(let i=0;i<18;i++){
-        const cx=startX+120+i*62;
-        const cy=85+Math.sin(i*0.6)*22;
-        coins.push({x:cx,y:cy,taken:false,sky:true});
+        coins.push({x:startX+120+i*62,y:baseY-280+Math.sin(i*0.6)*22,taken:false});
     }
 }
 
+// Генератор 20 уровней с вертикальными шахтами, башнями и разнообразными препятствиями
 function buildLevelData(lvl){
     const p=[],mp=[],h=[],c=[],b=[],bo=[],po=[],m=[],jp=[];
-    p.push({x:0,y:380,w:420,h:120});
+    p.push({x:0,y:380,w:420,h:600});
     if(lvl%3===0)m.push({x:330,y:335,taken:false});
-    if(lvl%2===0)jp.push({x:270,y:332,taken:false});
+    if(lvl%4===0)jp.push({x:270,y:332,taken:false});
 
     let curX=420,curY=380;
-    const segments=5+Math.floor(lvl*0.8);
+    const segments=5+Math.floor(lvl*0.7);
 
     for(let i=0;i<segments;i++){
         const seed=((lvl*29+i*13)%10)/10;
-        const gap=105+Math.min(18,lvl)*5+Math.floor(seed*45);
+        const gap=105+Math.min(18,lvl)*5+Math.floor(seed*40);
         curX+=gap;
-        curY=Math.max(185,Math.min(395,curY+(i%2===0?-1:1)*(35+Math.min(15,lvl)*3)));
+        curY=Math.max(120,Math.min(420,curY+(i%2===0?-1:1)*(35+Math.min(15,lvl)*3)));
 
         if(i%2===0)c.push({x:curX-Math.floor(gap/2),y:curY-50,taken:false});
 
-        const type=(lvl*2+i)%6;
+        const type=(lvl*3+i)%7;
         if(type===0){
-            const w=380;p.push({x:curX,y:curY,w:w,h:500-curY});
-            const bw=95,bx=curX+130;p.push({x:bx,y:curY-26-130,w:bw,h:130});
+            // Подкат + лазер
+            const w=380;p.push({x:curX,y:curY,w:w,h:600});
+            const bw=95,bx=curX+130;p.push({x:bx,y:curY-156,w:bw,h:130});
             c.push({x:bx+40,y:curY-18,taken:false});
             if(lvl>=3)h.push({x:bx+bw+70,y:curY-16,w:38,h:16,blink:true,phase:i});
             curX+=w;
         }else if(type===1){
-            mp.push({x:curX,y:curY,sx:curX,sy:curY,w:125,h:22,dx:70,dy:i%2===0?35:0,spd:0.0025+lvl*0.00015,phase:i});
+            // Движущиеся платформы
+            mp.push({x:curX,y:curY,sx:curX,sy:curY,w:125,h:22,dx:70,dy:i%2===0?40:0,spd:0.0025+lvl*0.00015,phase:i});
             c.push({x:curX+55,y:curY-45,taken:false});
-            curX+=210;
+            curX+=215;
         }else if(type===2){
-            const w1=230;p.push({x:curX,y:curY,w:w1,h:500-curY});
+            // Бустер скорости
+            const w1=230;p.push({x:curX,y:curY,w:w1,h:600});
             bo.push({x:curX+140,y:curY-8,w:55,h:8});
             curX+=w1+185;
-            const w2=240;p.push({x:curX,y:curY+15,w:w2,h:500-(curY+15)});
+            const w2=240;p.push({x:curX,y:curY+15,w:w2,h:600});
             c.push({x:curX-90,y:curY-35,taken:false});
             curY+=15;curX+=w2;
         }else if(type===3){
-            const w1=220;p.push({x:curX,y:curY,w:w1,h:500-curY});
+            // Телепорты
+            const w1=220;p.push({x:curX,y:curY,w:w1,h:600});
             const inP={x:curX+150,y:curY-64,w:26,h:64,tx:0,ty:0,color:'#00f3ff'};
-            curX+=w1+170;const newY=Math.max(180,curY-90);
-            const w2=260;p.push({x:curX,y:newY,w:w2,h:500-newY});
+            curX+=w1+170;const newY=Math.max(120,curY-100);
+            const w2=260;p.push({x:curX,y:newY,w:w2,h:600});
             const outP={x:curX+30,y:newY-64,w:26,h:64,tx:null,ty:null,color:'#b537f2'};
             inP.tx=outP.x+32;inP.ty=outP.y+10;
             po.push(inP,outP);
             if(i===2)jp.push({x:curX+140,y:newY-44,taken:false});
             curY=newY;curX+=w2;
         }else if(type===4){
-            const w1=210;p.push({x:curX,y:curY,w:w1,h:500-curY});
-            b.push({x:curX+130,y:curY-10,w:44,h:10});
-            const highY=Math.max(135,curY-140);
-            c.push({x:curX+152,y:curY-105,taken:false});
-            curX+=w1+110;const w2=260;p.push({x:curX,y:highY,w:w2,h:500-highY});
-            curY=highY;curX+=w2;
+            // Небесная башня с подъёмом вверх
+            const w1=200;p.push({x:curX,y:curY,w:w1,h:600});
+            b.push({x:curX+125,y:curY-10,w:44,h:10});
+            const topY=curY-190;
+            p.push({x:curX+240,y:topY,w:180,h:24});
+            c.push({x:curX+320,y:topY-35,taken:false});
+            p.push({x:curX+480,y:topY-90,w:220,h:600});
+            curY=topY-90;curX+=700;
+        }else if(type===5){
+            // Вертикальная шахта в середине трассы
+            const pitDepth=360,pitBot=curY+pitDepth;
+            p.push({x:curX-20,y:curY,w:20,h:pitDepth+40}); // Левая стена шахты
+            p.push({x:curX-20,y:pitBot,w:340,h:60}); // Дно ямы
+            p.push({x:curX+300,y:curY,w:220,h:600}); // Правая стена и выход наверх
+            // Островки и стена для подъёма из ямы
+            p.push({x:curX+40,y:pitBot-100,w:95,h:20});
+            p.push({x:curX+185,y:pitBot-195,w:95,h:20});
+            p.push({x:curX+40,y:pitBot-285,w:95,h:20});
+            c.push({x:curX+150,y:pitBot-35,taken:false},{x:curX+80,y:pitBot-320,taken:false});
+            curX+=520;
         }else{
-            const w=360;p.push({x:curX,y:curY,w:w,h:500-curY});
-            const wx=curX+170;p.push({x:wx,y:curY-150,w:34,h:150});
-            c.push({x:wx-22,y:curY-95,taken:false});
-            h.push({x:wx+85,y:curY-16,w:36,h:16,blink:lvl>=5,phase:i});
+            // Прыжки по стенам + лазеры
+            const w=360;p.push({x:curX,y:curY,w:w,h:600});
+            const wx=curX+170;p.push({x:wx,y:curY-155,w:34,h:155});
+            c.push({x:wx-22,y:curY-100,taken:false});
+            h.push({x:wx+85,y:curY-16,w:36,h:16,blink:lvl>=4,phase:i});
             curX+=w;
         }
     }
-    curX+=110;p.push({x:curX,y:curY,w:300,h:500-curY});
-    return{platforms:p,movingPlats:mp,hazards:h,coins:c,bouncePads:b,boostPads:bo,portals:po,magnets:m,jetpacks:jp,goal:{x:curX+200,y:curY-90,w:46,h:90}};
+
+    // ФИНАЛЬНАЯ ГЛУБОКАЯ ЯМА-ШАХТА ПЕРЕД ФИНИШЕМ (если упал — проходишь паркур вертикально вверх!)
+    const pitW=340,pitDepth=440,pitBot=curY+pitDepth;
+    // Левая вертикальная стена ямы
+    p.push({x:curX-24,y:curY,w:24,h:pitDepth+60});
+    // Дно ямы (безопасный пол с лазером)
+    p.push({x:curX-24,y:pitBot,w:pitW+48,h:80});
+    h.push({x:curX+130,y:pitBot-16,w:50,h:16,blink:false,phase:0});
+    // Ступени и стены внутри ямы для вертикального подъёма (wall-jump + платформы)
+    p.push({x:curX+25,y:pitBot-105,w:95,h:20});
+    p.push({x:curX+210,y:pitBot-205,w:95,h:20});
+    p.push({x:curX+30,y:pitBot-305,w:95,h:20});
+    p.push({x:curX+200,y:pitBot-385,w:90,h:20});
+    c.push({x:curX+65,y:pitBot-140,taken:false},{x:curX+250,y:pitBot-240,taken:false},{x:curX+70,y:pitBot-340,taken:false});
+
+    // Финишная платформа сразу за ямой
+    curX+=pitW;
+    p.push({x:curX,y:curY,w:320,h:pitDepth+140});
+    return{platforms:p,movingPlats:mp,hazards:h,coins:c,bouncePads:b,boostPads:bo,portals:po,magnets:m,jetpacks:jp,goal:{x:curX+210,y:curY-90,w:46,h:90}};
 }
 
 function generateEndlessChunk(){
     const diff=Math.min(1.0,maxDistance/700);
     const gap=Math.floor(100+diff*35+Math.random()*(80+diff*40));
     const startX=generatedUntilX+gap;
-    let newY=Math.max(185,Math.min(405,lastPlatformY+(Math.random()-0.5)*145));
+    let newY=Math.max(120,Math.min(410,lastPlatformY+(Math.random()-0.5)*145));
     if(Math.random()<0.45)coins.push({x:startX-Math.floor(gap/2),y:newY-48,taken:false});
 
     const pat=Math.random();
     if(pat<0.2){
-        const w=380;platforms.push({x:startX,y:newY,w:w,h:500-newY});
+        const w=380;platforms.push({x:startX,y:newY,w:w,h:600});
         const bx=startX+135;platforms.push({x:bx,y:newY-166,w:95,h:140});
         coins.push({x:bx+40,y:newY-18,taken:false});
         generatedUntilX=startX+w;
     }else if(pat<0.4){
-        movingPlats.push({x:startX,y:newY,sx:startX,sy:newY,w:125,h:22,dx:65,dy:30,spd:0.0028,phase:Math.random()*5});
+        movingPlats.push({x:startX,y:newY,sx:startX,sy:newY,w:125,h:22,dx:65,dy:35,spd:0.0028,phase:Math.random()*5});
         generatedUntilX=startX+200;
     }else if(pat<0.6){
-        const w1=220;platforms.push({x:startX,y:newY,w:w1,h:500-newY});
+        const w1=220;platforms.push({x:startX,y:newY,w:w1,h:600});
         boostPads.push({x:startX+140,y:newY-8,w:55,h:8});
-        const x2=startX+w1+180,w2=250;platforms.push({x:x2,y:newY,w:w2,h:500-newY});
+        const x2=startX+w1+180,w2=250;platforms.push({x:x2,y:newY,w:w2,h:600});
         coins.push({x:x2-90,y:newY-38,taken:false});
         generatedUntilX=x2+w2;
     }else if(pat<0.8){
-        const w1=210;platforms.push({x:startX,y:newY,w:w1,h:500-newY});
+        const w1=210;platforms.push({x:startX,y:newY,w:w1,h:600});
         bouncePads.push({x:startX+130,y:newY-10,w:44,h:10});
-        const highY=Math.max(135,newY-140),x2=startX+w1+110,w2=260;
-        platforms.push({x:x2,y:highY,w:w2,h:500-highY});
+        const highY=Math.max(80,newY-150),x2=startX+w1+110,w2=260;
+        platforms.push({x:x2,y:highY,w:w2,h:600});
         const r=Math.random();
         if(r<0.15)jetpacks.push({x:x2+130,y:highY-44,taken:false});
         else if(r<0.3)magnets.push({x:x2+130,y:highY-40,taken:false});
         newY=highY;generatedUntilX=x2+w2;
     }else{
-        const w=420;platforms.push({x:startX,y:newY,w:w,h:500-newY});
+        const w=420;platforms.push({x:startX,y:newY,w:w,h:600});
         hazards.push({x:startX+140,y:newY-16,w:42,h:16,blink:Math.random()<0.5,phase:1});
         coins.push({x:startX+155,y:newY-64,taken:false});
         generatedUntilX=startX+w;
@@ -483,7 +523,7 @@ function resetPlayer(){
     player.isSliding=false;player.slideTimer=0;player.jumpsLeft=2;player.facing=1;
     player.wallDir=0;player.magnetTimer=0;player.jetpackTimer=0;player.tpCooldown=0;
     keys.left=keys.right=keys.up=keys.down=false;
-    cameraX=0;particles=[];trail=[];runCoins=0;maxDistance=0;
+    cameraX=0;cameraY=0;particles=[];trail=[];runCoins=0;maxDistance=0;
     magnetHud.classList.add('hidden');jetpackHud.classList.add('hidden');
 }
 
@@ -497,7 +537,7 @@ function startLevel(lvl){
 
 function startEndless(){
     initAudio();gameMode='endless';
-    platforms=[{x:0,y:380,w:560,h:120}];movingPlats=[];hazards=[];coins=[{x:260,y:340,taken:false}];
+    platforms=[{x:0,y:380,w:560,h:600}];movingPlats=[];hazards=[];coins=[{x:260,y:340,taken:false}];
     bouncePads=[];boostPads=[];portals=[];magnets=[];jetpacks=[{x:380,y:332,taken:false}];goal=null;generatedUntilX=560;lastPlatformY=380;
     resetPlayer();while(generatedUntilX<2400)generateEndlessChunk();
     hideAll();modeHud.innerHTML=`ДИСТАНЦИЯ: <span id="live-dist">0 м</span>`;gameRunning=true;
@@ -678,32 +718,28 @@ function update(now){
         if(d>maxDistance){maxDistance=d;const el=document.getElementById('live-dist');if(el)el.textContent=`${maxDistance} м`;}
     }
 
-    // --- РЕЖИМ ПОЛЁТА НА РЕАКТИВНОМ РАНЦЕ (КАК В SUBWAY SURFERS) ---
     if(player.jetpackTimer>0){
         player.jetpackTimer--;
         jetpackTimeEl.textContent=Math.ceil(player.jetpackTimer/60);
         if(player.isSliding)stopSlide();
         player.facing=1;
         player.vx=10.5;
-        const targetSkyY=68+Math.sin(now/160)*18;
+        const targetSkyY=player.jetStartY-260+Math.sin(now/160)*18;
         player.y+=(targetSkyY-player.y)*0.12;
         player.vy=0;
         player.x+=player.vx;
         player.jumpsLeft=2;
 
-        // Огненный след из ранца
         if(Math.random()<0.7)spawnParticles(player.x-4,player.y+player.h-6,'#ff6b00',2);
 
         if(player.jetpackTimer<=0){
             jetpackHud.classList.add('hidden');
-            // Плавный спуск и защита от падения в пропасть при окончании топлива
             let safePlat=allSolidPlats().find(p=>p.x<=player.x+160&&p.x+p.w>=player.x-20);
             if(!safePlat){
-                platforms.push({x:player.x-40,y:360,w:320,h:140});
+                platforms.push({x:player.x-40,y:player.jetStartY,w:320,h:600});
             }
         }
     }else{
-        // Обычный бег и паркур
         if(player.isSliding){
             player.slideTimer--;player.vx*=0.96;
             if(player.slideTimer<=0&&!keys.down)stopSlide();
@@ -745,15 +781,12 @@ function update(now){
         }
     }
 
-    // Батуты
     for(let bp of bouncePads){
         if(checkAABB(player,bp)){player.vy=BOUNCE_FORCE;player.grounded=false;player.jumpsLeft=1;SFX.bounce();spawnParticles(bp.x+bp.w/2,bp.y,'#00ff66',18);}
     }
-    // Бустеры скорости
     for(let bo of boostPads){
         if(checkAABB(player,bo)){player.vx=13.5;player.facing=1;SFX.boost();spawnParticles(bo.x+bo.w/2,bo.y,'#00f3ff',15);}
     }
-    // Телепорты
     if(player.tpCooldown===0){
         for(let po of portals){
             if(po.tx&&checkAABB(player,po)){
@@ -762,22 +795,19 @@ function update(now){
             }
         }
     }
-    // Подбор реактивного ранца
     for(let jp of jetpacks){
         if(!jp.taken&&checkAABB(player,{x:jp.x-14,y:jp.y-14,w:28,h:28})){
-            jp.taken=true;player.jetpackTimer=420; // 7 секунд полёта
+            jp.taken=true;player.jetpackTimer=420;player.jetStartY=player.y;
             jetpackHud.classList.remove('hidden');SFX.jet();
             spawnParticles(jp.x,jp.y,'#ff6b00',25);
-            spawnSkyCoinTrail(player.x);
+            spawnSkyCoinTrail(player.x,player.y);
         }
     }
-    // Магниты
     for(let mag of magnets){
         if(!mag.taken&&checkAABB(player,{x:mag.x-12,y:mag.y-12,w:24,h:24})){
             mag.taken=true;player.magnetTimer=600;magnetHud.classList.remove('hidden');SFX.mag();spawnParticles(mag.x,mag.y,'#b537f2',18);
         }
     }
-    // Монеты
     for(let coin of coins){
         if(coin.taken)continue;
         if(player.magnetTimer>0||player.jetpackTimer>0){
@@ -791,7 +821,7 @@ function update(now){
     }
 
     if(player.jetpackTimer<=0){
-        if(player.y>canvas.height+50){handleDeath();return;}
+        if(player.y>960){handleDeath();return;}
         for(let haz of hazards){
             const active=!haz.blink||Math.floor((now/750)+haz.phase)%2===0;
             if(active&&checkAABB(player,haz)){handleDeath();return;}
@@ -808,8 +838,14 @@ function update(now){
         jetpacks=jetpacks.filter(j=>j.x>lim&&!j.taken);coins=coins.filter(c=>c.x>lim&&!c.taken);
     }
 
+    // Плавная камера по X и Y (следит за игроком при спуске в глубокие ямы и подъёме в небо)
     const targetCamX=player.x-canvas.width*0.32;
     cameraX+=(targetCamX-cameraX)*0.12;if(cameraX<0)cameraX=0;
+    const targetCamY=player.y-canvas.height*0.58;
+    cameraY+=(targetCamY-cameraY)*0.12;
+    if(cameraY>460)cameraY=460;
+    if(cameraY<-360)cameraY=-360;
+
     trail.push({x:player.x,y:player.y,w:player.w,h:player.h,alpha:.45});
     if(trail.length>8)trail.shift();trail.forEach(t=>t.alpha*=.82);
 }
@@ -817,11 +853,11 @@ function update(now){
 function draw(now){
     ctx.fillStyle='#06060b';ctx.fillRect(0,0,canvas.width,canvas.height);
     ctx.strokeStyle='rgba(0,243,255,0.06)';ctx.lineWidth=1;
-    const gs=50,ox=-(cameraX*0.4)%gs;
+    const gs=50,ox=-(cameraX*0.4)%gs,oy=-(cameraY*0.4)%gs;
     for(let x=ox;x<canvas.width;x+=gs){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,canvas.height);ctx.stroke();}
-    for(let y=0;y<canvas.height;y+=gs){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(canvas.width,y);ctx.stroke();}
+    for(let y=oy;y<canvas.height;y+=gs){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(canvas.width,y);ctx.stroke();}
 
-    ctx.save();ctx.translate(-cameraX,0);
+    ctx.save();ctx.translate(-cameraX,-cameraY);
 
     for(let plat of platforms){
         ctx.fillStyle='#0d111f';ctx.fillRect(plat.x,plat.y,plat.w,plat.h);
@@ -847,7 +883,6 @@ function draw(now){
     }
 
     const pulse=Math.sin(now/180)*2;
-    // Отрисовка бонуса реактивного ранца на трассе
     for(let jp of jetpacks){
         if(jp.taken)continue;
         ctx.shadowBlur=18;ctx.shadowColor='#ff6b00';ctx.fillStyle='#ff6b00';
@@ -913,7 +948,7 @@ document.getElementById('reset-btn').onclick=restartMode;
 document.getElementById('tab-skins').onclick=()=>{shopTab='skins';renderShop();};
 document.getElementById('tab-accs').onclick=()=>{shopTab='accs';renderShop();};
 
-updateTopHUD();platforms=[{x:0,y:380,w:950,h:120}];requestAnimationFrame(loop);
+updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
 </script>
 </body>
 </html>
