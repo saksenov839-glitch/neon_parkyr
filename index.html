@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>NEON PARKOUR // Vertical & Save Fix</title>
+<title>NEON PARKOUR</title>
 <style>
 :root{--bg:#07070d;--panel:#0f101a;--cyan:#00f3ff;--pink:#ff007f;--purple:#b537f2;--green:#00ff66;--gold:#ffd700;--orange:#ff6b00;--text:#e2e8f0}
 *{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -83,7 +83,7 @@ h1{font-size:1.35rem;letter-spacing:2px}
 <body>
 <header>
 <h1>NEON PARKOUR</h1>
-<div class="subtitle">Вертикальные шахты • 20 уровней • Автосохранение • 24 скина и 18 аксессуаров</div>
+<div class="subtitle">20 уровней • Бесконечный режим • Гардероб</div>
 </header>
 <div class="game-wrapper">
 <div class="hud">
@@ -103,7 +103,7 @@ h1{font-size:1.35rem;letter-spacing:2px}
 <canvas id="gameCanvas" width="900" height="480"></canvas>
 <div id="menu-screen" class="screen">
 <h2>NEON PARKOUR</h2>
-<p>Упал в яму перед финишем? Выбирайся по вертикальной шахте с помощью прыжков от стен! Весь прогресс теперь надёжно сохраняется.</p>
+<p>Выбирай режим игры или загляни в гардероб.</p>
 <div class="menu-buttons">
 <button class="btn-main" id="btn-goto-levels">УРОВНИ (1–20)</button>
 <button class="btn-main endless" id="btn-start-endless">БЕСКОНЕЧНЫЙ РЕЖИМ</button>
@@ -112,13 +112,13 @@ h1{font-size:1.35rem;letter-spacing:2px}
 </div>
 <div id="levels-screen" class="screen hidden">
 <h2>ВЫБОР УРОВНЯ (20)</h2>
-<p>Разные биомы и испытания: глубокие ямы с вертикальным паркуром, высокие башни, телепорты и ранцы!</p>
+<p>Выбери уровень для прохождения.</p>
 <div class="levels-grid" id="levels-grid"></div>
 <button class="btn-back" id="btn-back-from-levels">← В меню</button>
 </div>
 <div id="shop-screen" class="screen hidden">
 <h2>ГАРДЕРОБ И МАГАЗИН</h2>
-<p>Баланс: <strong id="shop-coins" style="color:#ffd700">0</strong> 🪙 (Скин и аксессуар надеваются вместе!)</p>
+<p>Баланс: <strong id="shop-coins" style="color:#ffd700">0</strong> 🪙</p>
 <div class="shop-tabs">
 <button class="tab-btn active" id="tab-skins">СКИНЫ (24)</button>
 <button class="tab-btn" id="tab-accs">АКСЕССУАРЫ (18)</button>
@@ -360,7 +360,7 @@ function drawCharacter(c,x,y,w,h,skin,accId,facing,sliding,now,flyingJet=false){
     c.restore();
 }
 let gameMode='menu',currentLevelIndex=0,gameRunning=false,runCoins=0,maxDistance=0,cameraX=0,cameraY=0,particles=[],trail=[];
-let platforms=[],movingPlats=[],hazards=[],coins=[],bouncePads=[],boostPads=[],portals=[],magnets=[],jetpacks=[],goal=null,generatedUntilX=0,lastPlatformY=380;
+let platforms=[],movingPlats=[],hazards=[],coins=[],bouncePads=[],boostPads=[],portals=[],magnets=[],jetpacks=[],goal=null,boss=null,levelTheme='#00f3ff',generatedUntilX=0,lastPlatformY=380;
 const keys={left:false,right:false,up:false,down:false};
 
 const player={
@@ -371,149 +371,160 @@ const player={
 
 function spawnSkyCoinTrail(startX,baseY){
     for(let i=0;i<18;i++){
-        coins.push({x:startX+120+i*62,y:baseY-280+Math.sin(i*0.6)*22,taken:false});
+        coins.push({x:startX+120+i*62,y:baseY-260+Math.sin(i*0.6)*22,taken:false});
     }
 }
 
-// Генератор 20 уровней с вертикальными шахтами, башнями и разнообразными препятствиями
-function buildLevelData(lvl){
-    const p=[],mp=[],h=[],c=[],b=[],bo=[],po=[],m=[],jp=[];
-    p.push({x:0,y:380,w:420,h:600});
-    if(lvl%3===0)m.push({x:330,y:335,taken:false});
-    if(lvl%4===0)jp.push({x:270,y:332,taken:false});
+function addMixedSection(state,difficulty,rand){
+    const p=state.p,mp=state.mp,h=state.h,c=state.c,b=state.b,bo=state.bo,po=state.po,m=state.m,jp=state.jp;
+    const gap=Math.floor(100+difficulty*35+rand()*(75+difficulty*40));
+    let curX=state.curX+gap;
+    let curY=Math.max(130,Math.min(405,state.curY+(rand()-0.5)*150));
 
-    let curX=420,curY=380;
-    const segments=5+Math.floor(lvl*0.7);
+    if(rand()<0.4)c.push({x:curX-Math.floor(gap/2),y:curY-48,taken:false});
 
-    for(let i=0;i<segments;i++){
-        const seed=((lvl*29+i*13)%10)/10;
-        const gap=105+Math.min(18,lvl)*5+Math.floor(seed*40);
-        curX+=gap;
-        curY=Math.max(120,Math.min(420,curY+(i%2===0?-1:1)*(35+Math.min(15,lvl)*3)));
+    const types=['slide','moving','booster','teleport','bounce_tower','vertical_pit','wall_laser','jetpack_zone'];
+    const pick=types[Math.floor(rand()*types.length)];
 
-        if(i%2===0)c.push({x:curX-Math.floor(gap/2),y:curY-50,taken:false});
-
-        const type=(lvl*3+i)%7;
-        if(type===0){
-            // Подкат + лазер
-            const w=380;p.push({x:curX,y:curY,w:w,h:600});
-            const bw=95,bx=curX+130;p.push({x:bx,y:curY-156,w:bw,h:130});
-            c.push({x:bx+40,y:curY-18,taken:false});
-            if(lvl>=3)h.push({x:bx+bw+70,y:curY-16,w:38,h:16,blink:true,phase:i});
-            curX+=w;
-        }else if(type===1){
-            // Движущиеся платформы
-            mp.push({x:curX,y:curY,sx:curX,sy:curY,w:125,h:22,dx:70,dy:i%2===0?40:0,spd:0.0025+lvl*0.00015,phase:i});
-            c.push({x:curX+55,y:curY-45,taken:false});
-            curX+=215;
-        }else if(type===2){
-            // Бустер скорости
-            const w1=230;p.push({x:curX,y:curY,w:w1,h:600});
-            bo.push({x:curX+140,y:curY-8,w:55,h:8});
-            curX+=w1+185;
-            const w2=240;p.push({x:curX,y:curY+15,w:w2,h:600});
-            c.push({x:curX-90,y:curY-35,taken:false});
-            curY+=15;curX+=w2;
-        }else if(type===3){
-            // Телепорты
-            const w1=220;p.push({x:curX,y:curY,w:w1,h:600});
-            const inP={x:curX+150,y:curY-64,w:26,h:64,tx:0,ty:0,color:'#00f3ff'};
-            curX+=w1+170;const newY=Math.max(120,curY-100);
-            const w2=260;p.push({x:curX,y:newY,w:w2,h:600});
-            const outP={x:curX+30,y:newY-64,w:26,h:64,tx:null,ty:null,color:'#b537f2'};
-            inP.tx=outP.x+32;inP.ty=outP.y+10;
-            po.push(inP,outP);
-            if(i===2)jp.push({x:curX+140,y:newY-44,taken:false});
-            curY=newY;curX+=w2;
-        }else if(type===4){
-            // Небесная башня с подъёмом вверх
-            const w1=200;p.push({x:curX,y:curY,w:w1,h:600});
-            b.push({x:curX+125,y:curY-10,w:44,h:10});
-            const topY=curY-190;
-            p.push({x:curX+240,y:topY,w:180,h:24});
-            c.push({x:curX+320,y:topY-35,taken:false});
-            p.push({x:curX+480,y:topY-90,w:220,h:600});
-            curY=topY-90;curX+=700;
-        }else if(type===5){
-            // Вертикальная шахта в середине трассы
-            const pitDepth=360,pitBot=curY+pitDepth;
-            p.push({x:curX-20,y:curY,w:20,h:pitDepth+40}); // Левая стена шахты
-            p.push({x:curX-20,y:pitBot,w:340,h:60}); // Дно ямы
-            p.push({x:curX+300,y:curY,w:220,h:600}); // Правая стена и выход наверх
-            // Островки и стена для подъёма из ямы
-            p.push({x:curX+40,y:pitBot-100,w:95,h:20});
-            p.push({x:curX+185,y:pitBot-195,w:95,h:20});
-            p.push({x:curX+40,y:pitBot-285,w:95,h:20});
-            c.push({x:curX+150,y:pitBot-35,taken:false},{x:curX+80,y:pitBot-320,taken:false});
-            curX+=520;
-        }else{
-            // Прыжки по стенам + лазеры
-            const w=360;p.push({x:curX,y:curY,w:w,h:600});
-            const wx=curX+170;p.push({x:wx,y:curY-155,w:34,h:155});
-            c.push({x:wx-22,y:curY-100,taken:false});
-            h.push({x:wx+85,y:curY-16,w:36,h:16,blink:lvl>=4,phase:i});
-            curX+=w;
+    if(pick==='slide'){
+        const w=380+Math.floor(rand()*140);
+        p.push({x:curX,y:curY,w:w,h:600});
+        const bw=90+Math.floor(rand()*50),bx=curX+110;
+        p.push({x:bx,y:curY-156,w:bw,h:130});
+        c.push({x:bx+Math.floor(bw/2),y:curY-18,taken:false});
+        if(rand()<0.5+difficulty*0.3){
+            h.push({x:bx+bw+75,y:curY-16,w:40,h:16,blink:rand()<0.6,phase:rand()*5});
         }
+        curX+=w;
+    }else if(pick==='moving'){
+        const count=rand()<0.5?1:2;
+        for(let k=0;k<count;k++){
+            mp.push({
+                x:curX,y:curY,sx:curX,sy:curY,w:120,h:22,
+                dx:rand()<0.6?65:0,dy:rand()<0.6?45:0,
+                spd:0.0024+difficulty*0.0012,phase:rand()*6
+            });
+            if(k===0)c.push({x:curX+55,y:curY-45,taken:false});
+            curX+=210;
+        }
+    }else if(pick==='booster'){
+        const w1=220;p.push({x:curX,y:curY,w:w1,h:600});
+        bo.push({x:curX+140,y:curY-8,w:58,h:8});
+        curX+=w1+195;
+        const w2=240;p.push({x:curX,y:curY+10,w:w2,h:600});
+        c.push({x:curX-95,y:curY-35,taken:false});
+        curY+=10;curX+=w2;
+    }else if(pick==='teleport'){
+        const w1=220;p.push({x:curX,y:curY,w:w1,h:600});
+        const inP={x:curX+150,y:curY-64,w:26,h:64,tx:0,ty:0,color:'#00f3ff'};
+        curX+=w1+175;
+        const newY=Math.max(130,Math.min(400,curY+(rand()<0.5?-110:90)));
+        const w2=260;p.push({x:curX,y:newY,w:w2,h:600});
+        const outP={x:curX+30,y:newY-64,w:26,h:64,tx:null,ty:null,color:'#b537f2'};
+        inP.tx=outP.x+32;inP.ty=outP.y+10;po.push(inP,outP);
+        if(rand()<0.5)h.push({x:curX+160,y:newY-16,w:40,h:16,blink:true,phase:1});
+        curY=newY;curX+=w2;
+    }else if(pick==='bounce_tower'){
+        const w1=210;p.push({x:curX,y:curY,w:w1,h:600});
+        b.push({x:curX+130,y:curY-10,w:44,h:10});
+        const highY=Math.max(95,curY-155);
+        c.push({x:curX+152,y:curY-105,taken:false});
+        curX+=w1+110;
+        const w2=260;p.push({x:curX,y:highY,w:w2,h:600});
+        if(rand()<0.22)m.push({x:curX+130,y:highY-40,taken:false});
+        curY=highY;curX+=w2;
+    }else if(pick==='vertical_pit'){
+        const pitW=320,pitDepth=380,pitBot=curY+pitDepth;
+        p.push({x:curX-22,y:curY,w:22,h:pitDepth+50});
+        p.push({x:curX-22,y:pitBot,w:pitW+44,h:70});
+        h.push({x:curX+125,y:pitBot-16,w:48,h:16,blink:rand()<0.5,phase:0});
+        p.push({x:curX+25,y:pitBot-100,w:90,h:20});
+        p.push({x:curX+200,y:pitBot-195,w:90,h:20});
+        p.push({x:curX+30,y:pitBot-290,w:90,h:20});
+        c.push({x:curX+240,y:pitBot-230,taken:false},{x:curX+70,y:pitBot-325,taken:false});
+        curX+=pitW;
+        const outY=Math.max(150,curY-30);
+        p.push({x:curX,y:outY,w:240,h:pitDepth+120});
+        curY=outY;curX+=240;
+    }else if(pick==='jetpack_zone'){
+        const w1=220;p.push({x:curX,y:curY,w:w1,h:600});
+        jp.push({x:curX+140,y:curY-44,taken:false});
+        curX+=w1+120;
+        const w2=480;p.push({x:curX,y:curY+40,w:w2,h:600});
+        h.push({x:curX+100,y:curY+24,w:65,h:16,blink:false,phase:0},{x:curX+290,y:curY+24,w:65,h:16,blink:true,phase:1});
+        curY+=40;curX+=w2;
+    }else{
+        const w=360+Math.floor(rand()*120);
+        p.push({x:curX,y:curY,w:w,h:600});
+        const wx=curX+160;p.push({x:wx,y:curY-155,w:34,h:155});
+        c.push({x:wx-22,y:curY-100,taken:false});
+        h.push({x:wx+85,y:curY-16,w:40,h:16,blink:rand()<0.5,phase:1});
+        curX+=w;
     }
 
-    // ФИНАЛЬНАЯ ГЛУБОКАЯ ЯМА-ШАХТА ПЕРЕД ФИНИШЕМ (если упал — проходишь паркур вертикально вверх!)
-    const pitW=340,pitDepth=440,pitBot=curY+pitDepth;
-    // Левая вертикальная стена ямы
-    p.push({x:curX-24,y:curY,w:24,h:pitDepth+60});
-    // Дно ямы (безопасный пол с лазером)
-    p.push({x:curX-24,y:pitBot,w:pitW+48,h:80});
-    h.push({x:curX+130,y:pitBot-16,w:50,h:16,blink:false,phase:0});
-    // Ступени и стены внутри ямы для вертикального подъёма (wall-jump + платформы)
-    p.push({x:curX+25,y:pitBot-105,w:95,h:20});
-    p.push({x:curX+210,y:pitBot-205,w:95,h:20});
-    p.push({x:curX+30,y:pitBot-305,w:95,h:20});
-    p.push({x:curX+200,y:pitBot-385,w:90,h:20});
-    c.push({x:curX+65,y:pitBot-140,taken:false},{x:curX+250,y:pitBot-240,taken:false},{x:curX+70,y:pitBot-340,taken:false});
+    state.curX=curX;
+    state.curY=curY;
+}
 
-    // Финишная платформа сразу за ямой
-    curX+=pitW;
-    p.push({x:curX,y:curY,w:320,h:pitDepth+140});
-    return{platforms:p,movingPlats:mp,hazards:h,coins:c,bouncePads:b,boostPads:bo,portals:po,magnets:m,jetpacks:jp,goal:{x:curX+210,y:curY-90,w:46,h:90}};
+function buildLevelData(lvl){
+    let seed=lvl*9973+1337;
+    const seededRand=()=>{seed=(seed*1664525+1013904223)%4294967296;return seed/4294967296;};
+
+    const themes=['#00f3ff','#00ff66','#b537f2','#38bdf8','#f472b6','#ff6b00','#a855f7','#ff007f','#facc15','#ef4444'];
+    const theme=themes[(lvl-1)%themes.length];
+    const state={p:[],mp:[],h:[],c:[],b:[],bo:[],po:[],m:[],jp:[],curX:420,curY:380};
+
+    state.p.push({x:0,y:380,w:420,h:600});
+    if(lvl%4===0)state.m.push({x:320,y:335,taken:false});
+
+    const difficulty=Math.min(1.0,lvl/20);
+    const sectionsCount=5+Math.floor(lvl*0.65);
+
+    for(let i=0;i<sectionsCount;i++){
+        addMixedSection(state,difficulty,seededRand);
+    }
+
+    let bossObj=null;
+    if(lvl%5===0){
+        state.curX+=110;
+        state.p.push({x:state.curX,y:state.curY,w:620,h:600});
+        bossObj={x:state.curX+420,y:state.curY-220,baseY:state.curY-220,w:64,h:64,shootTimer:0,hp:lvl>=10?2:1};
+        state.curX+=620;
+    }else if(lvl%2===0){
+        const pitW=320,pitDepth=400,pitBot=state.curY+pitDepth;
+        state.curX+=100;
+        state.p.push({x:state.curX-22,y:state.curY,w:22,h:pitDepth+50});
+        state.p.push({x:state.curX-22,y:pitBot,w:pitW+44,h:70});
+        state.p.push({x:state.curX+25,y:pitBot-105,w:90,h:20});
+        state.p.push({x:state.curX+200,y:pitBot-205,w:90,h:20});
+        state.p.push({x:state.curX+30,y:pitBot-305,w:90,h:20});
+        state.curX+=pitW;
+        state.p.push({x:state.curX,y:state.curY,w:300,h:pitDepth+120});
+        state.curX+=300;
+    }else{
+        state.curX+=110;
+        state.p.push({x:state.curX,y:state.curY,w:320,h:600});
+        state.curX+=320;
+    }
+
+    const goalObj={x:state.curX-110,y:state.curY-90,w:46,h:90};
+    return{
+        platforms:state.p,movingPlats:state.mp,hazards:state.h,coins:state.c,
+        bouncePads:state.b,boostPads:state.bo,portals:state.po,magnets:state.m,
+        jetpacks:state.jp,goal:goalObj,boss:bossObj,theme:theme
+    };
 }
 
 function generateEndlessChunk(){
-    const diff=Math.min(1.0,maxDistance/700);
-    const gap=Math.floor(100+diff*35+Math.random()*(80+diff*40));
-    const startX=generatedUntilX+gap;
-    let newY=Math.max(120,Math.min(410,lastPlatformY+(Math.random()-0.5)*145));
-    if(Math.random()<0.45)coins.push({x:startX-Math.floor(gap/2),y:newY-48,taken:false});
-
-    const pat=Math.random();
-    if(pat<0.2){
-        const w=380;platforms.push({x:startX,y:newY,w:w,h:600});
-        const bx=startX+135;platforms.push({x:bx,y:newY-166,w:95,h:140});
-        coins.push({x:bx+40,y:newY-18,taken:false});
-        generatedUntilX=startX+w;
-    }else if(pat<0.4){
-        movingPlats.push({x:startX,y:newY,sx:startX,sy:newY,w:125,h:22,dx:65,dy:35,spd:0.0028,phase:Math.random()*5});
-        generatedUntilX=startX+200;
-    }else if(pat<0.6){
-        const w1=220;platforms.push({x:startX,y:newY,w:w1,h:600});
-        boostPads.push({x:startX+140,y:newY-8,w:55,h:8});
-        const x2=startX+w1+180,w2=250;platforms.push({x:x2,y:newY,w:w2,h:600});
-        coins.push({x:x2-90,y:newY-38,taken:false});
-        generatedUntilX=x2+w2;
-    }else if(pat<0.8){
-        const w1=210;platforms.push({x:startX,y:newY,w:w1,h:600});
-        bouncePads.push({x:startX+130,y:newY-10,w:44,h:10});
-        const highY=Math.max(80,newY-150),x2=startX+w1+110,w2=260;
-        platforms.push({x:x2,y:highY,w:w2,h:600});
-        const r=Math.random();
-        if(r<0.15)jetpacks.push({x:x2+130,y:highY-44,taken:false});
-        else if(r<0.3)magnets.push({x:x2+130,y:highY-40,taken:false});
-        newY=highY;generatedUntilX=x2+w2;
-    }else{
-        const w=420;platforms.push({x:startX,y:newY,w:w,h:600});
-        hazards.push({x:startX+140,y:newY-16,w:42,h:16,blink:Math.random()<0.5,phase:1});
-        coins.push({x:startX+155,y:newY-64,taken:false});
-        generatedUntilX=startX+w;
-    }
-    lastPlatformY=newY;
+    const diff=Math.min(1.0,maxDistance/750);
+    const state={
+        p:platforms,mp:movingPlats,h:hazards,c:coins,
+        b:bouncePads,bo:boostPads,po:portals,m:magnets,jp:jetpacks,
+        curX:generatedUntilX,curY:lastPlatformY
+    };
+    addMixedSection(state,diff,Math.random);
+    generatedUntilX=state.curX;
+    lastPlatformY=state.curY;
 }
 
 function hideAll(){menuScreen.classList.add('hidden');levelsScreen.classList.add('hidden');shopScreen.classList.add('hidden');endScreen.classList.add('hidden');}
@@ -531,14 +542,15 @@ function startLevel(lvl){
     initAudio();gameMode='level';currentLevelIndex=lvl;
     const d=buildLevelData(lvl);
     platforms=d.platforms;movingPlats=d.movingPlats;hazards=d.hazards;coins=d.coins;
-    bouncePads=d.bouncePads;boostPads=d.boostPads;portals=d.portals;magnets=d.magnets;jetpacks=d.jetpacks;goal=d.goal;
+    bouncePads=d.bouncePads;boostPads=d.boostPads;portals=d.portals;magnets=d.magnets;jetpacks=d.jetpacks;
+    goal=d.goal;boss=d.boss;levelTheme=d.theme;
     resetPlayer();hideAll();modeHud.innerHTML=`УРОВЕНЬ: <span>${lvl} / 20</span>`;gameRunning=true;
 }
 
 function startEndless(){
-    initAudio();gameMode='endless';
+    initAudio();gameMode='endless';levelTheme='#00f3ff';boss=null;
     platforms=[{x:0,y:380,w:560,h:600}];movingPlats=[];hazards=[];coins=[{x:260,y:340,taken:false}];
-    bouncePads=[];boostPads=[];portals=[];magnets=[];jetpacks=[{x:380,y:332,taken:false}];goal=null;generatedUntilX=560;lastPlatformY=380;
+    bouncePads=[];boostPads=[];portals=[];magnets=[];jetpacks=[];goal=null;generatedUntilX=560;lastPlatformY=380;
     resetPlayer();while(generatedUntilX<2400)generateEndlessChunk();
     hideAll();modeHud.innerHTML=`ДИСТАНЦИЯ: <span id="live-dist">0 м</span>`;gameRunning=true;
 }
@@ -713,6 +725,23 @@ function update(now){
         mp.vx=mp.x-ox;mp.vy=mp.y-oy;
     }
 
+    if(boss){
+        boss.y=boss.baseY+Math.sin(now/350)*95;
+        boss.shootTimer++;
+        const interval=boss.hp>1?65:95;
+        if(boss.shootTimer>=interval&&Math.abs(player.x-boss.x)<850){
+            boss.shootTimer=0;
+            hazards.push({x:boss.x-20,y:boss.y+boss.h/2-6,w:24,h:12,vx:-6.5,blink:false,phase:0});
+            SFX.die();
+        }
+    }
+    for(let i=hazards.length-1;i>=0;i--){
+        if(hazards[i].vx){
+            hazards[i].x+=hazards[i].vx;
+            if(hazards[i].x<-100)hazards.splice(i,1);
+        }
+    }
+
     if(gameMode==='endless'){
         const d=Math.max(0,Math.floor((player.x-100)/25));
         if(d>maxDistance){maxDistance=d;const el=document.getElementById('live-dist');if(el)el.textContent=`${maxDistance} м`;}
@@ -838,7 +867,6 @@ function update(now){
         jetpacks=jetpacks.filter(j=>j.x>lim&&!j.taken);coins=coins.filter(c=>c.x>lim&&!c.taken);
     }
 
-    // Плавная камера по X и Y (следит за игроком при спуске в глубокие ямы и подъёме в небо)
     const targetCamX=player.x-canvas.width*0.32;
     cameraX+=(targetCamX-cameraX)*0.12;if(cameraX<0)cameraX=0;
     const targetCamY=player.y-canvas.height*0.58;
@@ -852,7 +880,7 @@ function update(now){
 
 function draw(now){
     ctx.fillStyle='#06060b';ctx.fillRect(0,0,canvas.width,canvas.height);
-    ctx.strokeStyle='rgba(0,243,255,0.06)';ctx.lineWidth=1;
+    ctx.strokeStyle=levelTheme+'14';ctx.lineWidth=1;
     const gs=50,ox=-(cameraX*0.4)%gs,oy=-(cameraY*0.4)%gs;
     for(let x=ox;x<canvas.width;x+=gs){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,canvas.height);ctx.stroke();}
     for(let y=oy;y<canvas.height;y+=gs){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(canvas.width,y);ctx.stroke();}
@@ -861,7 +889,7 @@ function draw(now){
 
     for(let plat of platforms){
         ctx.fillStyle='#0d111f';ctx.fillRect(plat.x,plat.y,plat.w,plat.h);
-        ctx.shadowBlur=12;ctx.shadowColor='#00f3ff';ctx.strokeStyle='#00f3ff';ctx.lineWidth=2;
+        ctx.shadowBlur=12;ctx.shadowColor=levelTheme;ctx.strokeStyle=levelTheme;ctx.lineWidth=2;
         ctx.strokeRect(plat.x,plat.y,plat.w,plat.h);ctx.shadowBlur=0;
     }
     for(let mp of movingPlats){
@@ -880,6 +908,14 @@ function draw(now){
     for(let po of portals){
         ctx.shadowBlur=20;ctx.shadowColor=po.color;ctx.strokeStyle=po.color;ctx.lineWidth=3;
         ctx.strokeRect(po.x,po.y,po.w,po.h);ctx.fillStyle=po.color+'33';ctx.fillRect(po.x,po.y,po.w,po.h);ctx.shadowBlur=0;
+    }
+
+    if(boss){
+        ctx.shadowBlur=24;ctx.shadowColor='#ef4444';ctx.fillStyle='#18181b';
+        ctx.fillRect(boss.x,boss.y,boss.w,boss.h);
+        ctx.strokeStyle='#ef4444';ctx.lineWidth=3;ctx.strokeRect(boss.x,boss.y,boss.w,boss.h);
+        ctx.fillStyle='#ef4444';ctx.fillRect(boss.x+10,boss.y+22,20,12);
+        ctx.fillStyle='#fde047';ctx.fillRect(boss.x+14,boss.y+25,8,6);ctx.shadowBlur=0;
     }
 
     const pulse=Math.sin(now/180)*2;
