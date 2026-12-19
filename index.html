@@ -360,7 +360,7 @@ function drawCharacter(c,x,y,w,h,skin,accId,facing,sliding,now,flyingJet=false){
     c.restore();
 }
 let gameMode='menu',currentLevelIndex=0,gameRunning=false,runCoins=0,maxDistance=0,cameraX=0,cameraY=0,particles=[],trail=[];
-let platforms=[],movingPlats=[],hazards=[],coins=[],bouncePads=[],boostPads=[],portals=[],magnets=[],jetpacks=[],goal=null,boss=null,levelTheme='#00f3ff',generatedUntilX=0,lastPlatformY=380;
+let platforms=[],movingPlats=[],fallingPlats=[],hazards=[],coins=[],bouncePads=[],boostPads=[],portals=[],magnets=[],jetpacks=[],goal=null,boss=null,levelTheme='#00f3ff',generatedUntilX=0,lastPlatformY=380;
 const keys={left:false,right:false,up:false,down:false};
 
 const player={
@@ -376,7 +376,7 @@ function spawnSkyCoinTrail(startX,baseY){
 }
 
 function addMixedSection(state,difficulty,rand){
-    const p=state.p,mp=state.mp,h=state.h,c=state.c,b=state.b,bo=state.bo,po=state.po,m=state.m,jp=state.jp;
+    const p=state.p,mp=state.mp,fp=state.fp,h=state.h,c=state.c,b=state.b,bo=state.bo,po=state.po,m=state.m,jp=state.jp;
     const gap=Math.floor(100+difficulty*35+rand()*(75+difficulty*40));
     let curX=state.curX+gap;
     let curY=Math.max(130,Math.min(405,state.curY+(rand()-0.5)*150));
@@ -397,13 +397,17 @@ function addMixedSection(state,difficulty,rand){
         }
         curX+=w;
     }else if(pick==='moving'){
-        const count=rand()<0.5?1:2;
+        const count=2;
         for(let k=0;k<count;k++){
-            mp.push({
-                x:curX,y:curY,sx:curX,sy:curY,w:120,h:22,
-                dx:rand()<0.6?65:0,dy:rand()<0.6?45:0,
-                spd:0.0024+difficulty*0.0012,phase:rand()*6
-            });
+            if(rand()<0.5){
+                fp.push({x:curX,y:curY,w:125,h:22,state:'idle',timer:0});
+            }else{
+                mp.push({
+                    x:curX,y:curY,sx:curX,sy:curY,w:125,h:22,
+                    dx:rand()<0.6?60:0,dy:rand()<0.6?40:0,
+                    spd:0.0018+difficulty*0.0008,phase:rand()*6
+                });
+            }
             if(k===0)c.push({x:curX+55,y:curY-45,taken:false});
             curX+=210;
         }
@@ -472,7 +476,7 @@ function buildLevelData(lvl){
 
     const themes=['#00f3ff','#00ff66','#b537f2','#38bdf8','#f472b6','#ff6b00','#a855f7','#ff007f','#facc15','#ef4444'];
     const theme=themes[(lvl-1)%themes.length];
-    const state={p:[],mp:[],h:[],c:[],b:[],bo:[],po:[],m:[],jp:[],curX:420,curY:380};
+    const state={p:[],mp:[],fp:[],h:[],c:[],b:[],bo:[],po:[],m:[],jp:[],curX:420,curY:380};
 
     state.p.push({x:0,y:380,w:420,h:600});
     if(lvl%4===0)state.m.push({x:320,y:335,taken:false});
@@ -509,7 +513,7 @@ function buildLevelData(lvl){
 
     const goalObj={x:state.curX-110,y:state.curY-90,w:46,h:90};
     return{
-        platforms:state.p,movingPlats:state.mp,hazards:state.h,coins:state.c,
+        platforms:state.p,movingPlats:state.mp,fallingPlats:state.fp,hazards:state.h,coins:state.c,
         bouncePads:state.b,boostPads:state.bo,portals:state.po,magnets:state.m,
         jetpacks:state.jp,goal:goalObj,boss:bossObj,theme:theme
     };
@@ -518,7 +522,7 @@ function buildLevelData(lvl){
 function generateEndlessChunk(){
     const diff=Math.min(1.0,maxDistance/750);
     const state={
-        p:platforms,mp:movingPlats,h:hazards,c:coins,
+        p:platforms,mp:movingPlats,fp:fallingPlats,h:hazards,c:coins,
         b:bouncePads,bo:boostPads,po:portals,m:magnets,jp:jetpacks,
         curX:generatedUntilX,curY:lastPlatformY
     };
@@ -541,7 +545,7 @@ function resetPlayer(){
 function startLevel(lvl){
     initAudio();gameMode='level';currentLevelIndex=lvl;
     const d=buildLevelData(lvl);
-    platforms=d.platforms;movingPlats=d.movingPlats;hazards=d.hazards;coins=d.coins;
+    platforms=d.platforms;movingPlats=d.movingPlats;fallingPlats=d.fallingPlats;hazards=d.hazards;coins=d.coins;
     bouncePads=d.bouncePads;boostPads=d.boostPads;portals=d.portals;magnets=d.magnets;jetpacks=d.jetpacks;
     goal=d.goal;boss=d.boss;levelTheme=d.theme;
     resetPlayer();hideAll();modeHud.innerHTML=`УРОВЕНЬ: <span>${lvl} / 20</span>`;gameRunning=true;
@@ -549,7 +553,7 @@ function startLevel(lvl){
 
 function startEndless(){
     initAudio();gameMode='endless';levelTheme='#00f3ff';boss=null;
-    platforms=[{x:0,y:380,w:560,h:600}];movingPlats=[];hazards=[];coins=[{x:260,y:340,taken:false}];
+    platforms=[{x:0,y:380,w:560,h:600}];movingPlats=[];fallingPlats=[];hazards=[];coins=[{x:260,y:340,taken:false}];
     bouncePads=[];boostPads=[];portals=[];magnets=[];jetpacks=[];goal=null;generatedUntilX=560;lastPlatformY=380;
     resetPlayer();while(generatedUntilX<2400)generateEndlessChunk();
     hideAll();modeHud.innerHTML=`ДИСТАНЦИЯ: <span id="live-dist">0 м</span>`;gameRunning=true;
@@ -646,7 +650,7 @@ function spawnParticles(x,y,color,count=12){
     for(let i=0;i<count;i++)particles.push({x,y,vx:(Math.random()-0.5)*9,vy:(Math.random()-0.5)*9,life:1,decay:.025+Math.random()*.03,color,size:2+Math.random()*3.5});
 }
 function checkAABB(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;}
-function allSolidPlats(){return platforms.concat(movingPlats);}
+function allSolidPlats(){return platforms.concat(movingPlats).concat(fallingPlats.filter(f=>f.state!=='gone'));}
 function canStandUp(){
     const box={x:player.x,y:player.y-(player.normalH-player.slideH),w:player.w,h:player.normalH};
     return !allSolidPlats().some(p=>checkAABB(box,p));
@@ -723,6 +727,16 @@ function update(now){
         mp.x=mp.sx+Math.sin(now*mp.spd+mp.phase)*mp.dx;
         mp.y=mp.sy+Math.cos(now*mp.spd+mp.phase)*mp.dy;
         mp.vx=mp.x-ox;mp.vy=mp.y-oy;
+    }
+
+    for(let fp of fallingPlats){
+        if(fp.state==='shaking'){
+            fp.timer--;
+            if(fp.timer<=0){fp.state='gone';fp.timer=180;SFX.slide();}
+        }else if(fp.state==='gone'){
+            fp.timer--;
+            if(fp.timer<=0)fp.state='idle';
+        }
     }
 
     if(boss){
@@ -802,10 +816,13 @@ function update(now){
         player.y+=player.vy;player.grounded=false;
         for(let plat of solids){
             if(checkAABB(player,plat)){
-                if(player.vy>0){
+                if(player.vy>=0&&player.y+player.h-player.vy<=plat.y+14){
                     player.y=plat.y-player.h;player.vy=0;player.grounded=true;player.jumpsLeft=2;player.wallDir=0;
                     if(plat.vx)player.x+=plat.vx;
-                }else if(player.vy<0){player.y=plat.y+plat.h;player.vy=0;}
+                    if(plat.state==='idle'){plat.state='shaking';plat.timer=110;}
+                }else if(player.vy<0&&player.y-player.vy>=plat.y+plat.h-10){
+                    player.y=plat.y+plat.h;player.vy=0;
+                }
             }
         }
     }
@@ -862,6 +879,7 @@ function update(now){
         while(generatedUntilX<player.x+1800)generateEndlessChunk();
         const lim=cameraX-500;
         platforms=platforms.filter(p=>p.x+p.w>lim);movingPlats=movingPlats.filter(p=>p.x+p.w>lim);
+        fallingPlats=fallingPlats.filter(f=>f.x+f.w>lim);
         hazards=hazards.filter(h=>h.x+h.w>lim);bouncePads=bouncePads.filter(b=>b.x+b.w>lim);
         boostPads=boostPads.filter(b=>b.x+b.w>lim);magnets=magnets.filter(m=>m.x>lim&&!m.taken);
         jetpacks=jetpacks.filter(j=>j.x>lim&&!j.taken);coins=coins.filter(c=>c.x>lim&&!c.taken);
@@ -896,6 +914,13 @@ function draw(now){
         ctx.fillStyle='#1e1b4b';ctx.fillRect(mp.x,mp.y,mp.w,mp.h);
         ctx.shadowBlur=12;ctx.shadowColor='#a855f7';ctx.strokeStyle='#a855f7';ctx.lineWidth=2;
         ctx.strokeRect(mp.x,mp.y,mp.w,mp.h);ctx.shadowBlur=0;
+    }
+    for(let fp of fallingPlats){
+        if(fp.state==='gone')continue;
+        if(fp.state==='shaking'&&Math.floor(now/80)%2===0)continue;
+        ctx.fillStyle='#2a1205';ctx.fillRect(fp.x,fp.y,fp.w,fp.h);
+        ctx.shadowBlur=12;ctx.shadowColor='#ff6b00';ctx.strokeStyle='#ff6b00';ctx.lineWidth=2;
+        ctx.strokeRect(fp.x,fp.y,fp.w,fp.h);ctx.shadowBlur=0;
     }
     for(let bp of bouncePads){
         ctx.shadowBlur=16;ctx.shadowColor='#00ff66';ctx.fillStyle='#00ff66';ctx.fillRect(bp.x,bp.y,bp.w,bp.h);
