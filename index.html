@@ -12,12 +12,13 @@ header{text-align:center;margin-bottom:10px}
 h1{font-size:1.95rem;letter-spacing:4px;text-transform:uppercase;color:#fff;text-shadow:0 0 10px var(--cyan),0 0 25px var(--cyan)}
 .subtitle{color:#8892b0;font-size:.82rem;margin-top:3px;letter-spacing:1px}
 .game-wrapper{position:relative;background:var(--panel);padding:10px;border-radius:14px;border:1px solid rgba(0,243,255,.3);box-shadow:0 0 30px rgba(0,243,255,.15);width:100%;max-width:926px}
-.hud{display:flex;justify-content:space-between;align-items:center;padding:7px 12px;margin-bottom:8px;background:rgba(0,0,0,.45);border-radius:8px;border:1px solid rgba(255,255,255,.06);font-weight:700;font-size:.88rem;gap:6px;flex-wrap:wrap}
-.hud-left,.hud-right{display:flex;align-items:center;gap:10px}
-.btn-top{background:rgba(0,243,255,.1);color:var(--cyan);border:1px solid rgba(0,243,255,.4);padding:4px 9px;border-radius:6px;font-size:.78rem;font-weight:700;cursor:pointer;transition:.15s}
+.hud{display:flex;justify-content:space-between;align-items:center;padding:7px 12px;margin-bottom:8px;background:rgba(0,0,0,.45);border-radius:8px;border:1px solid rgba(255,255,255,.06);font-weight:700;font-size:.86rem;gap:6px;flex-wrap:wrap}
+.hud-left,.hud-right{display:flex;align-items:center;gap:9px}
+.btn-top{background:rgba(0,243,255,.1);color:var(--cyan);border:1px solid rgba(0,243,255,.4);padding:4px 9px;border-radius:6px;font-size:.76rem;font-weight:700;cursor:pointer;transition:.15s}
 .btn-top:hover{background:var(--cyan);color:#05050a}
 .btn-top.muted{color:#64748b;border-color:#475569;background:transparent}
 .hud-item span{color:var(--cyan);text-shadow:0 0 8px rgba(0,243,255,.6)}
+.hud-item.online span{color:var(--green);text-shadow:0 0 8px rgba(0,255,102,.8)}
 .hud-item.coins span{color:var(--gold);text-shadow:0 0 8px rgba(255,215,0,.6)}
 .hud-item.record span{color:var(--green);text-shadow:0 0 8px rgba(0,255,102,.6)}
 .hud-item.magnet span{color:var(--purple);text-shadow:0 0 8px rgba(181,55,242,.8)}
@@ -27,9 +28,12 @@ h1{font-size:1.95rem;letter-spacing:4px;text-transform:uppercase;color:#fff;text
 canvas{display:block;width:100%;height:100%}
 .screen{position:absolute;inset:0;background:rgba(6,6,12,.94);backdrop-filter:blur(5px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:12px;z-index:10;overflow-y:auto}
 .screen h2{font-size:clamp(1.15rem,3.2vw,1.9rem);color:var(--cyan);text-shadow:0 0 15px var(--cyan);margin-bottom:5px;letter-spacing:2px;text-transform:uppercase}
-.screen p{color:#cbd5e1;margin-bottom:10px;font-size:clamp(.78rem,1.9vw,.92rem);max-width:580px;line-height:1.3}
-.menu-buttons{display:flex;flex-direction:column;gap:9px;width:100%;max-width:330px}
-.btn-main{background:rgba(0,243,255,.12);color:#fff;border:2px solid var(--cyan);padding:10px 16px;font-size:.92rem;font-weight:800;border-radius:10px;cursor:pointer;letter-spacing:1.2px;text-transform:uppercase;box-shadow:0 0 15px rgba(0,243,255,.25);transition:.15s}
+.screen p{color:#cbd5e1;margin-bottom:8px;font-size:clamp(.78rem,1.9vw,.92rem);max-width:580px;line-height:1.3}
+.nick-row{display:flex;gap:6px;margin-bottom:10px;width:100%;max-width:330px}
+.nick-input{flex:1;background:rgba(255,255,255,.07);border:1px solid rgba(0,243,255,.45);border-radius:8px;padding:7px 10px;color:#fff;font-weight:700;font-size:.85rem;outline:none;user-select:text;-webkit-user-select:text}
+.nick-input:focus{border-color:var(--green);box-shadow:0 0 10px rgba(0,255,102,.3)}
+.menu-buttons{display:flex;flex-direction:column;gap:8px;width:100%;max-width:330px}
+.btn-main{background:rgba(0,243,255,.12);color:#fff;border:2px solid var(--cyan);padding:9px 15px;font-size:.9rem;font-weight:800;border-radius:10px;cursor:pointer;letter-spacing:1.1px;text-transform:uppercase;box-shadow:0 0 15px rgba(0,243,255,.25);transition:.15s}
 .btn-main:hover{background:var(--cyan);color:#05050a;box-shadow:0 0 25px rgba(0,243,255,.8);transform:scale(1.03)}
 .btn-main.hub{border-color:var(--green);background:rgba(0,255,102,.14);box-shadow:0 0 18px rgba(0,255,102,.3)}
 .btn-main.hub:hover{background:var(--green);color:#05050a;box-shadow:0 0 28px rgba(0,255,102,.9)}
@@ -72,7 +76,6 @@ canvas{display:block;width:100%;height:100%}
 .touch-btn.action-jump{border-color:rgba(0,255,102,.6);color:var(--green);background:rgba(0,255,102,.1);font-size:.78rem;width:76px}
 .touch-btn.active{transform:scale(.93);background:rgba(0,243,255,.3)}
 
-/* Мини-игра Электрик (щиток) */
 .electric-box{background:#0b0d17;border:2px solid var(--gold);box-shadow:0 0 30px rgba(255,215,0,.35);border-radius:14px;padding:14px 18px;width:92%;max-width:440px;display:flex;flex-direction:column;align-items:center;gap:10px}
 .electric-box h3{color:var(--gold);letter-spacing:1.5px;font-size:1.15rem;text-transform:uppercase}
 .electric-hint{font-size:.78rem;color:#94a3b8}
@@ -83,7 +86,7 @@ body{padding:8px;justify-content:flex-start}
 header{margin-bottom:6px}
 h1{font-size:1.35rem;letter-spacing:2px}
 .subtitle,.keys{display:none}
-.hud{font-size:.75rem;padding:5px 8px}
+.hud{font-size:.73rem;padding:5px 8px}
 .controls-bar{justify-content:flex-end;margin-top:6px}
 .mobile-controls{display:flex}
 .shop-grid{grid-template-columns:repeat(3,1fr);max-height:190px}
@@ -93,7 +96,7 @@ h1{font-size:1.35rem;letter-spacing:2px}
 <body>
 <header>
 <h1>NEON PARKOUR</h1>
-<div class="subtitle">Общий Хаб • Работа Электрика • 20 уровней</div>
+<div class="subtitle">Онлайн Хаб • Работа Электрика • 20 уровней</div>
 </header>
 <div class="game-wrapper">
 <div class="hud">
@@ -103,6 +106,7 @@ h1{font-size:1.35rem;letter-spacing:2px}
 <div class="hud-item" id="mode-hud">РЕЖИМ: <span>МЕНЮ</span></div>
 </div>
 <div class="hud-right">
+<div class="hud-item online">🌐 ОНЛАЙН: <span id="online-count">1</span></div>
 <div class="hud-item jetpack hidden" id="jetpack-hud">🚀 <span id="jetpack-time">0</span>с</div>
 <div class="hud-item magnet hidden" id="magnet-hud">🧲 <span id="magnet-time">0</span>с</div>
 <div class="hud-item coins">🪙 <span id="coins-display">0</span></div>
@@ -112,18 +116,21 @@ h1{font-size:1.35rem;letter-spacing:2px}
 <div class="canvas-container">
 <canvas id="gameCanvas" width="900" height="480"></canvas>
 <div id="menu-screen" class="screen">
-<h2>NEON PARKOUR</h2>
-<p>Заходи в Общий Хаб чинить щитки и бегать гонки или выбирай одиночный режим.</p>
+<h2>NEON PARKOUR ONLINE</h2>
+<p>Впиши свой ник, заходи в Общий Хаб чинить щитки и бегай гонки с другими игроками!</p>
+<div class="nick-row">
+<input type="text" id="nick-input" class="nick-input" maxlength="14" placeholder="Твой ник...">
+</div>
 <div class="menu-buttons">
-<button class="btn-main hub" id="btn-start-hub">⚡ ОБЩИЙ ХАБ (ЭЛЕКТРИК И ГОНКИ)</button>
-<button class="btn-main" id="btn-goto-levels">УРОВНИ (1–20)</button>
+<button class="btn-main hub" id="btn-start-hub">⚡ ОБЩИЙ ХАБ (ОНЛАЙН)</button>
+<button class="btn-main" id="btn-goto-levels">УРОВНИ / ГОНКИ (1–20)</button>
 <button class="btn-main endless" id="btn-start-endless">БЕСКОНЕЧНЫЙ РЕЖИМ</button>
 <button class="btn-main shop" id="btn-goto-shop">ГАРДЕРОБ И МАГАЗИН</button>
 </div>
 </div>
 <div id="levels-screen" class="screen hidden">
 <h2>ВЫБОР УРОВНЯ (20)</h2>
-<p>Выбери уровень для прохождения.</p>
+<p>Выбери уровень для гонки с другими игроками.</p>
 <div class="levels-grid" id="levels-grid"></div>
 <button class="btn-back" id="btn-back-from-levels">← В меню</button>
 </div>
@@ -177,9 +184,13 @@ h1{font-size:1.35rem;letter-spacing:2px}
 </div>
 </div>
 <script>
+const DB_URL='https://firebaseio.com';
+const myPlayerId='p_'+Math.random().toString(36).slice(2,10);
+let remotePlayers={};
+
 const canvas=document.getElementById('gameCanvas'),ctx=canvas.getContext('2d');
-const modeHud=document.getElementById('mode-hud'),coinsDisplay=document.getElementById('coins-display'),bestDisplay=document.getElementById('best-display'),shopCoinsDisplay=document.getElementById('shop-coins'),magnetHud=document.getElementById('magnet-hud'),magnetTimeEl=document.getElementById('magnet-time'),jetpackHud=document.getElementById('jetpack-hud'),jetpackTimeEl=document.getElementById('jetpack-time');
-const menuScreen=document.getElementById('menu-screen'),levelsScreen=document.getElementById('levels-screen'),shopScreen=document.getElementById('shop-screen'),electricScreen=document.getElementById('electric-screen'),endScreen=document.getElementById('end-screen'),endTitle=document.getElementById('end-title'),endDesc=document.getElementById('end-desc'),btnEndPrimary=document.getElementById('btn-end-primary'),soundBtn=document.getElementById('sound-btn');
+const modeHud=document.getElementById('mode-hud'),coinsDisplay=document.getElementById('coins-display'),bestDisplay=document.getElementById('best-display'),shopCoinsDisplay=document.getElementById('shop-coins'),magnetHud=document.getElementById('magnet-hud'),magnetTimeEl=document.getElementById('magnet-time'),jetpackHud=document.getElementById('jetpack-hud'),jetpackTimeEl=document.getElementById('jetpack-time'),onlineCountEl=document.getElementById('online-count');
+const menuScreen=document.getElementById('menu-screen'),levelsScreen=document.getElementById('levels-screen'),shopScreen=document.getElementById('shop-screen'),electricScreen=document.getElementById('electric-screen'),endScreen=document.getElementById('end-screen'),endTitle=document.getElementById('end-title'),endDesc=document.getElementById('end-desc'),btnEndPrimary=document.getElementById('btn-end-primary'),soundBtn=document.getElementById('sound-btn'),nickInput=document.getElementById('nick-input');
 
 let audioCtx=null,soundEnabled=true,musicStep=0,lastNoteTime=0;
 const BASS_NOTES=[65.41,65.41,77.78,77.78,87.31,87.31,58.27,73.42];
@@ -229,12 +240,18 @@ function loadSaveData(){
         }
     }
     return Object.assign({
+        nickname:'Игрок_'+Math.floor(100+Math.random()*899),
         coins:0,bestEndless:0,unlockedLevel:1,completedLevels:[],
         ownedSkins:['cyan'],equippedSkin:'cyan',
         ownedAccs:['none'],equippedAcc:'none'
     },d||{});
 }
 let saveData=loadSaveData();
+nickInput.value=saveData.nickname;
+nickInput.onchange=()=>{
+    const val=nickInput.value.trim();
+    if(val){saveData.nickname=val.slice(0,14);saveProgress();}
+};
 function saveProgress(){localStorage.setItem(SAVE_KEY,JSON.stringify(saveData));updateTopHUD();}
 saveProgress();
 
@@ -286,7 +303,7 @@ const ACCS=[
     {id:'wings',name:'Крылья ангела',price:1800,color:'#00ff66'}
 ];
 
-function getSkin(){return SKINS.find(s=>s.id===saveData.equippedSkin)||SKINS[0];}
+function getSkin(id=saveData.equippedSkin){return SKINS.find(s=>s.id===id)||SKINS[0];}
 function getAcc(){return ACCS.find(a=>a.id===saveData.equippedAcc)||ACCS[0];}
 function updateTopHUD(){coinsDisplay.textContent=saveData.coins;bestDisplay.textContent=`${saveData.bestEndless} м`;shopCoinsDisplay.textContent=saveData.coins;}
 
@@ -572,7 +589,6 @@ function resetPlayer(){
     cameraX=0;cameraY=0;particles=[];trail=[];runCoins=0;maxDistance=0;
     magnetHud.classList.add('hidden');jetpackHud.classList.add('hidden');
 }
-
 function startHub(){
     initAudio();gameMode='hub';levelTheme='#00ff66';boss=null;goal=null;
     movingPlats=[];fallingPlats=[];hazards=[];coins=[];boostPads=[];portals=[];magnets=[];jetpacks=[];
@@ -629,11 +645,9 @@ function restartMode(){
     else if(gameMode==='endless')startEndless();
 }
 
-// Мини-игра "Электрик"
 const wireCanvas=document.getElementById('wireCanvas'),wctx=wireCanvas.getContext('2d');
 function openElectricGame(panel){
-    activePanel=panel;
-    gameRunning=false;
+    activePanel=panel;gameRunning=false;
     keys.left=keys.right=keys.up=keys.down=false;
     document.getElementById('panel-num').textContent=panel.id;
     const colors=['#00f3ff','#ff007f','#00ff66','#ffd700'];
@@ -643,8 +657,7 @@ function openElectricGame(panel){
         right:rightColors.map((c,i)=>({color:c,x:335,y:32+i*48,connected:false})),
         selectedLeft:null
     };
-    drawWireGame();
-    electricScreen.classList.remove('hidden');
+    drawWireGame();electricScreen.classList.remove('hidden');
 }
 
 function drawWireGame(){
@@ -691,6 +704,7 @@ wireCanvas.addEventListener('pointerdown',e=>{
                         setTimeout(()=>{
                             activePanel.broken=false;
                             activePanel.cooldown=900;
+                            syncPanelToServer(activePanel.id,Date.now()+15000);
                             saveData.coins+=25;
                             saveProgress();
                             SFX.win();
@@ -849,6 +863,7 @@ function jump(){
 }
 
 window.addEventListener('keydown',e=>{
+    if(document.activeElement===nickInput)return;
     if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
     if(e.code==='KeyR'&&(gameMode==='level'||gameMode==='endless'||gameMode==='hub')){restartMode();return;}
     if(!gameRunning)return;
@@ -878,8 +893,84 @@ bindTouch('btn-jump',()=>jump(),null);
 bindTouch('btn-slide',()=>{keys.down=true;startSlide();},()=>keys.down=false);
 bindTouch('btn-use',()=>interactHub(),null);
 
+// Синхронизация онлайна через Firebase REST API
+function getRoomKey(){
+    if(gameMode==='hub')return 'hub';
+    if(gameMode==='level')return 'lvl_'+currentLevelIndex;
+    return 'menu';
+}
+function syncPanelToServer(panelId,untilTs){
+    fetch(`${DB_URL}/hubPanels/${panelId}.json`,{
+        method:'PUT',body:JSON.stringify({until:untilTs})
+    }).catch(()=>{});
+}
+setInterval(()=>{
+    const room=getRoomKey();
+    const myData={
+        name:saveData.nickname||'Игрок',
+        room:room,
+        x:Math.round(player.x),
+        y:Math.round(player.y),
+        h:player.h,
+        facing:player.facing,
+        sliding:player.isSliding,
+        jet:player.jetpackTimer>0,
+        skin:saveData.equippedSkin,
+        acc:saveData.equippedAcc,
+        ts:Date.now()
+    };
+    fetch(`${DB_URL}/players/${myPlayerId}.json`,{
+        method:'PUT',body:JSON.stringify(myData)
+    }).catch(()=>{});
+
+    fetch(`${DB_URL}/players.json`).then(r=>r.json()).then(data=>{
+        if(!data){remotePlayers={};onlineCountEl.textContent='1';return;}
+        const nowTs=Date.now();
+        let activeTotal=0;
+        const fresh={};
+        for(let id in data){
+            const p=data[id];
+            if(!p||nowTs-p.ts>6000)continue;
+            activeTotal++;
+            if(id!==myPlayerId&&p.room===room&&room!=='menu'){
+                const prev=remotePlayers[id];
+                fresh[id]={
+                    ...p,
+                    rx:prev?prev.rx:p.x,
+                    ry:prev?prev.ry:p.y
+                };
+            }
+        }
+        remotePlayers=fresh;
+        onlineCountEl.textContent=Math.max(1,activeTotal);
+    }).catch(()=>{});
+
+    if(gameMode==='hub'){
+        fetch(`${DB_URL}/hubPanels.json`).then(r=>r.json()).then(pData=>{
+            if(!pData)return;
+            const nowTs=Date.now();
+            for(let pan of hubPanels){
+                const info=pData[pan.id];
+                if(info&&info.until>nowTs){
+                    pan.broken=false;
+                    pan.cooldown=Math.ceil((info.until-nowTs)/16.6);
+                }
+            }
+        }).catch(()=>{});
+    }
+},160);
+
+window.addEventListener('beforeunload',()=>{
+    navigator.sendBeacon&&fetch(`${DB_URL}/players/${myPlayerId}.json`,{method:'DELETE',keepalive:true});
+});
+
 function update(now){
     updateSynth(now);
+    for(let id in remotePlayers){
+        const rp=remotePlayers[id];
+        rp.rx+=(rp.x-rp.rx)*0.25;
+        rp.ry+=(rp.y-rp.ry)*0.25;
+    }
     for(let i=particles.length-1;i>=0;i--){
         let p=particles[i];p.x+=p.vx;p.y+=p.vy;p.life-=p.decay;
         if(p.life<=0)particles.splice(i,1);
@@ -1190,6 +1281,21 @@ function draw(now){
         ctx.strokeRect(goal.x,goal.y,goal.w,goal.h);ctx.fillStyle='rgba(0,255,102,0.25)';ctx.fillRect(goal.x,goal.y,goal.w,goal.h);ctx.shadowBlur=0;
     }
 
+    // Отрисовка других игроков (онлайн)
+    ctx.textAlign='center';
+    for(let id in remotePlayers){
+        const rp=remotePlayers[id];
+        const rSkin=getSkin(rp.skin);
+        ctx.save();
+        ctx.globalAlpha=0.88;
+        drawCharacter(ctx,rp.rx,rp.ry,28,rp.h||46,rSkin,rp.acc||'none',rp.facing||1,rp.sliding,now,rp.jet);
+        ctx.fillStyle='#fff';
+        ctx.font='bold 11px sans-serif';
+        ctx.fillText(rp.name||'Игрок',rp.rx+14,rp.ry-14);
+        ctx.restore();
+    }
+    ctx.textAlign='left';
+
     if(gameRunning&&player.magnetTimer>0){
         ctx.strokeStyle='rgba(181,55,242,0.45)';ctx.lineWidth=2;
         ctx.beginPath();ctx.arc(player.x+player.w/2,player.y+player.h/2,36+pulse*2,0,Math.PI*2);ctx.stroke();
@@ -1200,6 +1306,9 @@ function draw(now){
 
     if(gameRunning){
         drawCharacter(ctx,player.x,player.y,player.w,player.h,skin,saveData.equippedAcc,player.facing,player.isSliding,now,player.jetpackTimer>0);
+        ctx.textAlign='center';ctx.fillStyle='#00ff66';ctx.font='bold 11px sans-serif';
+        ctx.fillText(saveData.nickname,player.x+player.w/2,player.y-14);
+        ctx.textAlign='left';
     }
 
     for(let p of particles){
