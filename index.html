@@ -1171,9 +1171,18 @@ function updateCheatsHUD(){
         cheatsHudEl.classList.add('hidden');
     }
 }
+let spectateTargetNick='';
 function startSpectate(targetP){
     spectateTargetId=targetP.pid;
+    spectateTargetNick=targetP.name||'Игрок';
     btnStopSpec.classList.remove('hidden');
+    if(targetP.x!==undefined){
+        remotePlayers[targetP.pid]={
+            ...targetP,tx:targetP.x,ty:targetP.y,rx:targetP.x,ry:targetP.y
+        };
+        cameraX=Math.max(0,targetP.x-canvas.width*0.38);
+        cameraY=Math.max(-360,Math.min(460,targetP.y-canvas.height*0.52));
+    }
     if(targetP.room&&targetP.room.startsWith('lvl_')){
         const lvlNum=parseInt(targetP.room.replace('lvl_',''),10)||1;
         startLevel(lvlNum,true);
@@ -1187,6 +1196,7 @@ function startSpectate(targetP){
 
 function stopSpectate(returnToMenu=true){
     spectateTargetId=null;
+    spectateTargetNick='';
     btnStopSpec.classList.add('hidden');
     if(returnToMenu)openMenu();
 }
@@ -1421,7 +1431,9 @@ async function openAdminPanel(){
                 onlineId:onObj?(onObj.oid||1):null,
                 pid:onObj?onObj.pid:null,
                 room:onObj?onObj.room:'menu',
-                roomLabel
+                roomLabel,
+                x:onObj?onObj.x:undefined,
+                y:onObj?onObj.y:undefined
             });
         });
 
@@ -1853,9 +1865,15 @@ async function syncOnlineLoop(){
         onlineCountEl.textContent=Math.max(1,activeTotal);
 
         if(spectateTargetId&&data){
-            const sp=data[spectateTargetId];
-            if(!sp||nowTs-sp.ts>20000){
-                stopSpectate(true);
+            let sp=data[spectateTargetId];
+            if(!sp&&spectateTargetNick){
+                const found=Object.entries(data).find(([,p])=>p&&p.name===spectateTargetNick&&nowTs-p.ts<30000);
+                if(found){spectateTargetId=found[0];sp=found[1];}
+            }
+            if(!sp||nowTs-sp.ts>30000){
+                modeHud.innerHTML=`👁️ СЛЕЖКА: <span style="color:#ef4444">${spectateTargetNick} (вышел / в меню)</span>`;
+            }else if(sp.room==='menu'){
+                modeHud.innerHTML=`👁️ СЛЕЖКА: <span style="color:#ffd700">${sp.name} сейчас в главном меню</span>`;
             }else if(sp.room&&sp.room!==currentViewRoom){
                 if(sp.room.startsWith('hub_'))startHub(parseInt(sp.room.replace('hub_',''),10)||1,true,false);
                 else if(sp.room.startsWith('lvl_'))startLevel(parseInt(sp.room.replace('lvl_',''),10)||1,true);
@@ -1952,8 +1970,8 @@ function update(now){
         if(Math.abs(dx)>220||Math.abs(dy)>220){
             rp.rx=rp.tx;rp.ry=rp.ty;
         }else{
-            rp.rx+=dx*0.24;
-            rp.ry+=dy*0.28;
+            rp.rx+=dx*0.35;
+            rp.ry+=dy*0.35;
         }
     }
     for(let i=particles.length-1;i>=0;i--){
@@ -1967,9 +1985,9 @@ function update(now){
         if(target){
             modeHud.innerHTML=`👁️ СЛЕЖКА: <span>[ID: ${target.oid||'?'}] ${target.name}</span>`;
             const targetCamX=target.rx-canvas.width*0.38;
-            cameraX+=(targetCamX-cameraX)*0.22;if(cameraX<0)cameraX=0;
+            cameraX+=(targetCamX-cameraX)*0.32;if(cameraX<0)cameraX=0;
             const targetCamY=target.ry-canvas.height*0.52;
-            cameraY+=(targetCamY-cameraY)*0.22;
+            cameraY+=(targetCamY-cameraY)*0.32;
             if(cameraY>460)cameraY=460;
             if(cameraY<-360)cameraY=-360;
         }
@@ -2456,7 +2474,7 @@ function draw(now){
 function loop(now){update(now);draw(now);requestAnimationFrame(loop);}
 
 // === СИСТЕМА ЛС, ГРУПП, КАНАЛОВ (ТОЛЬКО ДЛЯ OWNER_NICK) И ФОТО ===
-const OWNER_NICK='cepeгa228';
+const OWNER_NICK='ТВОЙ_НИК';
 function canManageChannels(){return saveData.nickname===OWNER_NICK;}
 
 const msgScreen=document.getElementById('msg-screen');
