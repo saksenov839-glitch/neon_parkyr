@@ -272,6 +272,7 @@ function loadSaveData(){
     },d||{});
 }
 let saveData=loadSaveData();
+if(saveData.nickname===ADMIN_SECRET)saveData.nickname='Админ';
 nickInput.value=saveData.nickname;
 function saveProgress(){localStorage.setItem(SAVE_KEY,JSON.stringify(saveData));updateTopHUD();}
 saveProgress();
@@ -670,8 +671,10 @@ function restartMode(){
     else if(gameMode==='endless')startEndless();
 }
 
-// Закрытая админ-панель и баны
-function encodeKey(str){return encodeURIComponent(str).replace(/\./g,'%2E');}
+// Закрытая админ-панель и баны (с поддержкой любых символов и эмодзи)
+function toSafeKey(str){
+    return Array.from(str).map(ch=>ch.codePointAt(0).toString(16)).join('_');
+}
 
 async function openAdminPanel(){
     gameRunning=false;hideAll();
@@ -679,6 +682,10 @@ async function openAdminPanel(){
     const listEl=document.getElementById('admin-players-list');
     listEl.innerHTML='Загрузка списка игроков...';
     try{
+        // Удаляем случайно записанный пароль из базы, если он там был
+        fetch(`${DB_URL}/history/${encodeURIComponent(ADMIN_SECRET)}.json`,{method:'DELETE'}).catch(()=>{});
+        fetch(`${DB_URL}/history/${toSafeKey(ADMIN_SECRET)}.json`,{method:'DELETE'}).catch(()=>{});
+
         const [histRes,playersRes,bansRes]=await Promise.all([
             fetch(`${DB_URL}/history.json`).then(r=>r.json()),
             fetch(`${DB_URL}/players.json`).then(r=>r.json()),
@@ -690,15 +697,25 @@ async function openAdminPanel(){
         const onlineNicks=new Set();
         const nowTs=Date.now();
         for(let id in active){
-            if(active[id]&&nowTs-active[id].ts<20000)onlineNicks.add(active[id].name);
+            if(active[id]&&nowTs-active[id].ts<20000&&active[id].name!==ADMIN_SECRET){
+                onlineNicks.add(active[id].name);
+            }
         }
-        const allNames=new Set([...Object.values(hist).map(h=>h.name),...onlineNicks,...Object.keys(bans).map(k=>decodeURIComponent(k))]);
+        const allNames=new Set();
+        Object.values(hist).forEach(h=>{if(h&&h.name&&h.name!==ADMIN_SECRET)allNames.add(h.name);});
+        onlineNicks.forEach(n=>{if(n&&n!==ADMIN_SECRET)allNames.add(n);});
+        Object.entries(bans).forEach(([k,v])=>{
+            if(v===true)allNames.add(decodeURIComponent(k));
+            else if(v&&v.name)allNames.add(v.name);
+        });
+
         listEl.innerHTML='';
         if(allNames.size===0){listEl.innerHTML='<div style="color:#94a3b8">Пока никто не заходил</div>';return;}
         allNames.forEach(name=>{
-            if(!name)return;
-            const key=encodeKey(name);
-            const banned=Boolean(bans[key]);
+            if(!name||name===ADMIN_SECRET)return;
+            const sKey=toSafeKey(name);
+            const oldKey=encodeURIComponent(name).replace(/\./g,'%2E');
+            const banned=Boolean(bans[sKey]||bans[oldKey]||bans[name]);
             const isOnline=onlineNicks.has(name);
             const row=document.createElement('div');
             row.className='admin-row'+(banned?' banned':'');
@@ -707,7 +724,16 @@ async function openAdminPanel(){
             btn.className=banned?'btn-unban':'btn-ban';
             btn.textContent=banned?'РАЗБАН':'БАН';
             btn.onclick=async()=>{
-                await fetch(`${DB_URL}/bans/${key}.json`,{method:banned?'DELETE':'PUT',body:banned?null:'true'});
+                if(banned){
+                    await Promise.all([
+                        fetch(`${DB_URL}/bans/${sKey}.json`,{method:'DELETE'}),
+                        fetch(`${DB_URL}/bans/${oldKey}.json`,{method:'DELETE'})
+                    ]);
+                }else{
+                    await fetch(`${DB_URL}/bans/${sKey}.json`,{
+                        method:'PUT',body:JSON.stringify({name:name,ts:Date.now()})
+                    });
+                }
                 openAdminPanel();
             };
             row.appendChild(btn);
@@ -719,8 +745,10 @@ async function openAdminPanel(){
 document.getElementById('btn-manual-ban').onclick=async()=>{
     const inp=document.getElementById('ban-manual-input');
     const target=inp.value.trim();
-    if(!target)return;
-    await fetch(`${DB_URL}/bans/${encodeKey(target)}.json`,{method:'PUT',body:'true'});
+    if(!target||target===ADMIN_SECRET)return;
+    await fetch(`${DB_URL}/bans/${toSafeKey(target)}.json`,{
+        method:'PUT',body:JSON.stringify({name:target,ts:Date.now()})
+    });
     inp.value='';
     openAdminPanel();
 };
@@ -744,7 +772,7 @@ nickInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();
 
 function logHistoryNick(name){
     if(!name||name===ADMIN_SECRET)return;
-    fetch(`${DB_URL}/history/${encodeKey(name)}.json`,{
+    fetch(`${DB_URL}/history/${toSafeKey(name)}.json`,{
         method:'PUT',body:JSON.stringify({name:name,lastSeen:Date.now()})
     }).catch(()=>{});
 }
@@ -1007,7 +1035,6 @@ bindTouch('btn-jump',()=>jump(),null);
 bindTouch('btn-slide',()=>{keys.down=true;startSlide();},()=>keys.down=false);
 bindTouch('btn-use',()=>interactHub(),null);
 
-// Плавная синхронизация онлайна без наложения запросов
 function getRoomKey(){
     if(gameMode==='hub')return 'hub';
     if(gameMode==='level')return 'lvl_'+currentLevelIndex;
@@ -1026,9 +1053,14 @@ async function syncOnlineLoop(){
     try{
         const myNick=saveData.nickname||'Игрок';
         banCheckCounter++;
-        if(banCheckCounter%4===1){
-            const banRes=await fetch(`${DB_URL}/bans/${encodeKey(myNick)}.json`).then(r=>r.json());
-            if(banRes){triggerBanScreen(myNick);isSyncing=false;return;}
+        if(banCheckCounter%3===1){
+            const sKey=toSafeKey(myNick);
+            const oldKey=encodeURIComponent(myNick).replace(/\./g,'%2E');
+            const [b1,b2]=await Promise.all([
+                fetch(`${DB_URL}/bans/${sKey}.json`).then(r=>r.json()),
+                fetch(`${DB_URL}/bans/${oldKey}.json`).then(r=>r.json())
+            ]);
+            if(b1||b2){triggerBanScreen(myNick);isSyncing=false;return;}
         }
 
         const room=getRoomKey();
@@ -1470,3 +1502,4 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
 </script>
 </body>
 </html>
+ы
