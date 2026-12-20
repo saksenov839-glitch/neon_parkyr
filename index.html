@@ -18,6 +18,8 @@ h1{font-size:1.95rem;letter-spacing:4px;text-transform:uppercase;color:#fff;text
 .btn-top:hover{background:var(--cyan);color:#05050a}
 .btn-top.gold{color:var(--gold);border-color:rgba(255,215,0,.5);background:rgba(255,215,0,.1)}
 .btn-top.gold:hover{background:var(--gold);color:#05050a}
+.btn-top.red{color:#fca5a5;border-color:rgba(239,68,68,.6);background:rgba(239,68,68,.15)}
+.btn-top.red:hover{background:#ef4444;color:#fff}
 .btn-top.muted{color:#64748b;border-color:#475569;background:transparent}
 .btn-top.spec-exit{background:#ef4444;color:#fff;border-color:#ef4444;animation:pulseBtn 1.2s infinite}
 @keyframes pulseBtn{0%,100%{opacity:1}50%{opacity:.75}}
@@ -34,8 +36,7 @@ canvas{display:block;width:100%;height:100%}
 .screen{position:absolute;inset:0;background:rgba(6,6,12,.96);backdrop-filter:blur(6px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:12px;z-index:10;overflow-y:auto}
 .screen h2{font-size:clamp(1.15rem,3.2vw,1.85rem);color:var(--cyan);text-shadow:0 0 15px var(--cyan);margin-bottom:5px;letter-spacing:2px;text-transform:uppercase}
 .screen p{color:#cbd5e1;margin-bottom:8px;font-size:clamp(.76rem,1.8vw,.9rem);max-width:580px;line-height:1.3}
-.auth-card{background:#0b0d17;border:2px solid var(--cyan);box-shadow:0 0 28px rgba(0,243,255,.25);border-radius:14px;padding:16px 20px;width:94%;max-width:380px;display:flex;flex-direction:column;gap:9px}
-.nick-row{display:flex;gap:6px;margin-bottom:8px;width:100%;max-width:340px;align-items:center}
+.auth-card{background:#0b0d17;border:2px solid var(--cyan);box-shadow:0 0 28px rgba(0,243,255,.25);border-radius:14px;padding:15px 18px;width:94%;max-width:380px;display:flex;flex-direction:column;gap:8px}
 .nick-input,.admin-select{flex:1;background:rgba(255,255,255,.07);border:1px solid rgba(0,243,255,.45);border-radius:8px;padding:7px 10px;color:#fff;font-weight:700;font-size:.82rem;outline:none;user-select:text;-webkit-user-select:text}
 .admin-select option{background:#0f101a;color:#fff}
 .nick-input:focus,.admin-select:focus{border-color:var(--green);box-shadow:0 0 10px rgba(0,255,102,.3)}
@@ -137,6 +138,7 @@ h1{font-size:1.35rem;letter-spacing:2px}
 <div class="hud-left">
 <button class="btn-top" id="open-menu-btn">☰ МЕНЮ</button>
 <button class="btn-top gold" id="open-top-btn">🏆 ТОП</button>
+<button class="btn-top red" id="hud-admin-btn">🛡️ АДМИН</button>
 <button class="btn-top" id="sound-btn">🔊 ЗВУК</button>
 <button class="btn-top spec-exit hidden" id="btn-stop-spec">✖ ВЫЙТИ ИЗ СЛЕЖКИ</button>
 <div class="hud-item" id="mode-hud">РЕЖИМ: <span>МЕНЮ</span></div>
@@ -164,11 +166,12 @@ h1{font-size:1.35rem;letter-spacing:2px}
 <div id="auth-screen" class="screen">
 <div class="auth-card">
 <h2 style="font-size:1.3rem;margin-bottom:2px">ВХОД НА СЕРВЕР</h2>
-<p style="font-size:.76rem;margin-bottom:2px">Введи ник и пароль для входа или создания нового аккаунта</p>
-<input type="text" id="auth-nick" class="nick-input" maxlength="20" placeholder="Никнейм (например Ivan_Petrov)">
+<p style="font-size:.76rem;margin-bottom:2px">Введи ник и пароль (старый прогресс восстановится автоматически)</p>
+<input type="text" id="auth-nick" class="nick-input" maxlength="20" placeholder="Никнейм (например cepera228)">
 <input type="password" id="auth-pass" class="nick-input" maxlength="24" placeholder="Придумайте пароль">
 <div id="auth-error" style="color:#ef4444;font-size:.75rem;min-height:15px;font-weight:700"></div>
 <button class="btn-main hub" id="btn-auth-login">ВОЙТИ В ИГРУ</button>
+<button class="btn-back" id="btn-open-admin-direct" style="border-color:#ef4444;color:#fca5a5;margin-top:2px">🛡️ АДМИН-ПАНЕЛЬ</button>
 </div>
 </div>
 
@@ -601,7 +604,7 @@ function hideAll(){
     endScreen.classList.add('hidden');
 }
 
-// Авторизация и создание аккаунта (как в Black Russia)
+// Авторизация, восстановление старого прогресса и создание аккаунта
 async function performLogin(nickRaw,passRaw){
     const errEl=document.getElementById('auth-error');
     const nick=nickRaw.trim();
@@ -625,6 +628,19 @@ async function performLogin(nickRaw,passRaw){
             triggerBanScreen(nick);
             return;
         }
+
+        // Проверяем старое локальное сохранение до обновления, чтобы вернуть монеты и скины
+        let legacyData=null;
+        try{
+            const rawOld=localStorage.getItem('neon_parkour_master_save');
+            if(rawOld){
+                const parsed=JSON.parse(rawOld);
+                if(parsed&&(parsed.nickname===nick||parsed.coins>0||parsed.unlockedLevel>1)){
+                    legacyData=parsed;
+                }
+            }
+        }catch(e){}
+
         if(accData){
             if(accData.password&&accData.password!==pass){
                 errEl.style.color='#ef4444';
@@ -632,9 +648,18 @@ async function performLogin(nickRaw,passRaw){
                 return;
             }
             saveData=Object.assign(defaultAccount(nick,pass),accData,{nickname:nick,password:pass});
+            if(legacyData&&legacyData.nickname===nick&&(legacyData.coins||0)>(saveData.coins||0)){
+                saveData.coins=legacyData.coins;
+                saveData.ownedSkins=Array.from(new Set([...(saveData.ownedSkins||[]),...(legacyData.ownedSkins||[])]));
+                saveData.ownedAccs=Array.from(new Set([...(saveData.ownedAccs||[]),...(legacyData.ownedAccs||[])]));
+                saveData.unlockedLevel=Math.max(saveData.unlockedLevel||1,legacyData.unlockedLevel||1);
+            }
+        }else if(legacyData){
+            saveData=Object.assign(defaultAccount(nick,pass),legacyData,{nickname:nick,password:pass});
         }else{
             saveData=defaultAccount(nick,pass);
         }
+
         isLoggedIn=true;
         isBanned=false;
         errEl.textContent='';
@@ -649,13 +674,30 @@ async function performLogin(nickRaw,passRaw){
 document.getElementById('btn-auth-login').onclick=()=>{
     performLogin(document.getElementById('auth-nick').value,document.getElementById('auth-pass').value);
 };
+function promptAdminAccess(){
+    const p=prompt('Введите пароль администратора:');
+    if(p===ADMIN_SECRET){
+        openAdminPanel();
+    }else if(p!==null){
+        alert('Неверный админ-пароль!');
+    }
+}
+document.getElementById('btn-open-admin-direct').onclick=promptAdminAccess;
+document.getElementById('hud-admin-btn').onclick=promptAdminAccess;
 document.getElementById('auth-pass').addEventListener('keydown',e=>{
     if(e.key==='Enter'){e.preventDefault();document.getElementById('btn-auth-login').click();}
 });
 
-// Авто-вход из последней сессии при открытии страницы
+// Подставляем старый ник в поле входа, если он сохранился в браузере
 (async function autoRestoreSession(){
     try{
+        const rawOld=localStorage.getItem('neon_parkour_master_save');
+        if(rawOld){
+            const oldObj=JSON.parse(rawOld);
+            if(oldObj&&oldObj.nickname&&oldObj.nickname!==ADMIN_SECRET){
+                document.getElementById('auth-nick').value=oldObj.nickname;
+            }
+        }
         const raw=localStorage.getItem('neon_rp_last_session');
         if(raw){
             const s=JSON.parse(raw);
@@ -863,7 +905,6 @@ function addMixedSection(state,difficulty,rand){
     state.curX=curX;
     state.curY=curY;
 }
-
 function buildLevelData(lvl){
     let seed=lvl*9973+1337;
     const seededRand=()=>{seed=(seed*1664525+1013904223)%4294967296;return seed/4294967296;};
@@ -994,6 +1035,7 @@ function restartMode(){
     else if(gameMode==='level')startLevel(currentLevelIndex);
     else if(gameMode==='endless')startEndless();
 }
+
 function updateCheatsHUD(){
     const arr=[];
     if(activeCheats.infJump)arr.push('БЕСК.ПРЫЖОК');
@@ -1055,7 +1097,6 @@ async function sendAdminGift(targetNick,giftPayload,msgText){
             method:'POST',
             body:JSON.stringify({...giftPayload,ts:Date.now()})
         });
-        // Начисляем сразу в облачный аккаунт, даже если игрок сейчас оффлайн
         const acc=await fetch(`${DB_URL}/accounts/${sKey}.json`).then(r=>r.json());
         if(acc){
             if(giftPayload.type==='coins')acc.coins=(acc.coins||0)+giftPayload.amount;
@@ -1645,7 +1686,6 @@ async function syncOnlineLoop(){
             }
         }
 
-        // Обновление чата каждые ~0.45 сек
         if(banCheckCounter%3===0&&!chatOverlay.classList.contains('hidden')){
             fetch(`${DB_URL}/chat.json`).then(r=>r.json()).then(cData=>{
                 if(!cData)return;
@@ -1677,7 +1717,6 @@ async function syncOnlineLoop(){
             }).catch(()=>{});
         }
 
-        // Проверка банов, подарков и щитков в фоне
         if(banCheckCounter%6===1){
             const oldKey=encodeURIComponent(myNick).replace(/\./g,'%2E');
             Promise.all([
@@ -2039,7 +2078,6 @@ function draw(now){
             }
         }
 
-        // Отрисовка склада и зоны выгрузки Грузчика
         ctx.strokeStyle='#00ff66';ctx.lineWidth=2.5;ctx.strokeRect(cargoDrop.x,cargoDrop.y,cargoDrop.w,cargoDrop.h);
         ctx.fillStyle='rgba(0,255,102,0.18)';ctx.fillRect(cargoDrop.x,cargoDrop.y,cargoDrop.w,cargoDrop.h);
         ctx.fillStyle='#00ff66';ctx.font='bold 11px sans-serif';
