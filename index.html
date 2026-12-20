@@ -131,7 +131,7 @@ h1{font-size:1.35rem;letter-spacing:2px}
 <body>
 <header>
 <h1>NEON PARKOUR RP</h1>
-<div class="subtitle">Аккаунты • Общий Хаб • Чат • Работа Электрика и Грузчика</div>
+<div class="subtitle">Аккаунты • 4 Зала Хаба • Чат • 3 Работы • 50 Уровней</div>
 </header>
 <div class="game-wrapper">
 <div class="hud">
@@ -183,8 +183,8 @@ h1{font-size:1.35rem;letter-spacing:2px}
 <button class="btn-back" id="btn-logout">🚪 ВЫЙТИ ИЗ АККАУНТА</button>
 </div>
 <div class="menu-buttons">
-<button class="btn-main hub" id="btn-start-hub">⚡ ОБЩИЙ ХАБ (ОНЛАЙН + РАБОТЫ)</button>
-<button class="btn-main" id="btn-goto-levels">УРОВНИ / ГОНКИ (1–20)</button>
+<button class="btn-main hub" id="btn-start-hub">⚡ ОБЩИЙ ХАБ (4 ЗАЛА + РАБОТЫ)</button>
+<button class="btn-main" id="btn-goto-levels">УРОВНИ / ГОНКИ (1–50)</button>
 <button class="btn-main endless" id="btn-start-endless">БЕСКОНЕЧНЫЙ РЕЖИМ</button>
 <button class="btn-main shop" id="btn-goto-shop">ГАРДЕРОБ И МАГАЗИН</button>
 </div>
@@ -212,7 +212,7 @@ h1{font-size:1.35rem;letter-spacing:2px}
 </div>
 
 <div id="levels-screen" class="screen hidden">
-<h2>ВЫБОР УРОВНЯ (20)</h2>
+<h2>ВЫБОР УРОВНЯ (50)</h2>
 <p>Выбери уровень для гонки с другими игроками.</p>
 <div class="levels-grid" id="levels-grid"></div>
 <button class="btn-back" id="btn-back-from-levels">← В меню</button>
@@ -317,6 +317,7 @@ const chatOverlay=document.getElementById('chat-overlay'),chatMessagesEl=documen
 
 const ADMIN_SKIN_IMG=new Image();
 ADMIN_SKIN_IMG.src='admin_dog.jpg';
+ADMIN_SKIN_IMG.onerror=()=>{if(!ADMIN_SKIN_IMG.src.endsWith('.png'))ADMIN_SKIN_IMG.src='admin_dog.png';};
 
 const SKINS=[
     {id:'cyan',name:'Кибер-старт',price:0,body:'#ffffff',glow:'#00f3ff',visor:'#ff007f',trail:'0,243,255',pat:'none'},
@@ -581,8 +582,9 @@ function drawCharacter(c,x,y,w,h,skin,accId,facing,sliding,now,flyingJet=false){
 }
 let gameMode='menu',currentLevelIndex=0,gameRunning=false,runCoins=0,maxDistance=0,cameraX=0,cameraY=0,particles=[],trail=[];
 let platforms=[],movingPlats=[],fallingPlats=[],hazards=[],coins=[],bouncePads=[],boostPads=[],portals=[],magnets=[],jetpacks=[],goal=null,boss=null,levelTheme='#00f3ff',generatedUntilX=0,lastPlatformY=380;
-let hubPanels=[],hubPortals=[],activePanel=null,wireState=null;
-let cargoBox={x:1420,y:364,w:30,h:36,carried:false},cargoDrop={x:2050,y:345,w:50,h:55};
+let hubRoom=1,hubWidth=3400;
+let hubPanels=[],hubPortals=[],hubRoomPortals=[],hubCrystals=[],hubMiningNodes=[],hubChest=null,activePanel=null,wireState=null;
+let cargoBox={x:1960,y:364,w:30,h:36,carried:false},cargoDrop={x:3120,y:345,w:54,h:55};
 let chatBubbles={},lastChatKeys=new Set();
 const keys={left:false,right:false,up:false,down:false};
 
@@ -604,7 +606,6 @@ function hideAll(){
     endScreen.classList.add('hidden');
 }
 
-// Авторизация, восстановление старого прогресса и создание аккаунта
 async function performLogin(nickRaw,passRaw){
     const errEl=document.getElementById('auth-error');
     const nick=nickRaw.trim();
@@ -628,8 +629,6 @@ async function performLogin(nickRaw,passRaw){
             triggerBanScreen(nick);
             return;
         }
-
-        // Проверяем старое локальное сохранение до обновления, чтобы вернуть монеты и скины
         let legacyData=null;
         try{
             const rawOld=localStorage.getItem('neon_parkour_master_save');
@@ -688,7 +687,6 @@ document.getElementById('auth-pass').addEventListener('keydown',e=>{
     if(e.key==='Enter'){e.preventDefault();document.getElementById('btn-auth-login').click();}
 });
 
-// Подставляем старый ник в поле входа, если он сохранился в браузере
 (async function autoRestoreSession(){
     try{
         const rawOld=localStorage.getItem('neon_parkour_master_save');
@@ -724,7 +722,6 @@ document.getElementById('btn-ban-switch-acc').onclick=()=>{
     hideAll();authScreen.classList.remove('hidden');
 };
 
-// Платная смена ника за 2000 монет
 document.getElementById('btn-open-rename').onclick=()=>{
     document.getElementById('rename-error').textContent='';
     document.getElementById('rename-new-input').value='';
@@ -758,7 +755,6 @@ document.getElementById('btn-confirm-rename').onclick=async()=>{
     }
 };
 
-// Топ-10 богачей сервера
 document.getElementById('open-top-btn').onclick=async()=>{
     topScreen.classList.remove('hidden');
     const listEl=document.getElementById('top-players-list');
@@ -780,7 +776,6 @@ document.getElementById('open-top-btn').onclick=async()=>{
 };
 document.getElementById('btn-close-top').onclick=()=>topScreen.classList.add('hidden');
 
-// Общий онлайн-чат
 async function sendChatMessage(){
     const txt=chatInput.value.trim();
     chatInput.value='';
@@ -803,6 +798,147 @@ chatInput.addEventListener('keydown',e=>{
     if(e.key==='Escape'){chatInput.blur();}
 });
 
+function resetPlayer(spawnX=140,spawnY=320){
+    player.x=spawnX;player.y=spawnY;player.vx=0;player.vy=0;player.h=player.normalH;
+    player.isSliding=false;player.slideTimer=0;player.jumpsLeft=2;player.facing=1;
+    player.wallDir=0;player.magnetTimer=0;player.jetpackTimer=0;player.tpCooldown=0;
+    cargoBox.carried=false;
+    keys.left=keys.right=keys.up=keys.down=false;
+    cameraX=Math.max(0,spawnX-300);cameraY=0;particles=[];trail=[];runCoins=0;maxDistance=0;
+    magnetHud.classList.add('hidden');jetpackHud.classList.add('hidden');
+}
+
+function startHub(roomNum=1,keepSpec=false,spawnFromRight=false){
+    if(isBanned||!isLoggedIn)return;
+    if(!keepSpec)stopSpectate(false);
+    initAudio();gameMode='hub';hubRoom=roomNum;boss=null;goal=null;
+    movingPlats=[];fallingPlats=[];hazards=[];coins=[];boostPads=[];portals=[];magnets=[];jetpacks=[];
+    hubPanels=[];hubPortals=[];hubRoomPortals=[];hubCrystals=[];hubMiningNodes=[];hubChest=null;
+
+    if(roomNum===1){
+        hubWidth=3400;levelTheme='#00ff66';
+        platforms=[
+            {x:0,y:400,w:3400,h:400},{x:0,y:-250,w:24,h:670},{x:3376,y:-250,w:24,h:670},
+            {x:260,y:285,w:240,h:20},{x:620,y:205,w:260,h:20},{x:1000,y:285,w:240,h:20},
+            {x:1400,y:190,w:280,h:20},{x:1820,y:110,w:260,h:20},{x:2220,y:210,w:260,h:20},
+            {x:2620,y:290,w:240,h:20}
+        ];
+        bouncePads=[{x:540,y:390,w:46,h:10},{x:1320,y:390,w:46,h:10},{x:2140,y:390,w:46,h:10}];
+        boostPads=[{x:860,y:392,w:70,h:8},{x:2480,y:392,w:70,h:8}];
+        hubPanels=[
+            {id:1,x:360,y:346,w:36,h:54,broken:true,cooldown:0},
+            {id:2,x:730,y:151,w:36,h:54,broken:true,cooldown:0},
+            {id:3,x:1100,y:231,w:36,h:54,broken:true,cooldown:0},
+            {id:4,x:1520,y:136,w:36,h:54,broken:true,cooldown:0}
+        ];
+        hubCrystals=[
+            {x:380,y:250,taken:false},{x:750,y:170,taken:false},{x:1120,y:250,taken:false},
+            {x:1540,y:155,taken:false},{x:1950,y:75,taken:false},{x:2350,y:175,taken:false}
+        ];
+        hubRoomPortals=[
+            {x:3240,y:300,w:62,h:100,targetRoom:2,fromRight:false,label:'→ ЗАЛ 2: ПАРКУР-БАШНЯ',color:'#00f3ff'}
+        ];
+    }else if(roomNum===2){
+        hubWidth=3600;levelTheme='#00f3ff';
+        platforms=[
+            {x:0,y:400,w:3600,h:400},{x:0,y:-350,w:24,h:770},{x:3576,y:-350,w:24,h:770},
+            {x:320,y:290,w:220,h:20},{x:640,y:180,w:220,h:20},{x:960,y:70,w:240,h:20},
+            {x:1300,y:-40,w:280,h:20},{x:1680,y:70,w:220,h:20},
+            {x:2120,y:295,w:210,h:20},{x:2440,y:215,w:220,h:20},{x:2760,y:295,w:210,h:20}
+        ];
+        bouncePads=[{x:250,y:390,w:46,h:10},{x:890,y:390,w:46,h:10},{x:2030,y:390,w:46,h:10}];
+        boostPads=[{x:1550,y:392,w:80,h:8}];
+        cargoBox={x:1960,y:364,w:30,h:36,carried:false};
+        cargoDrop={x:3120,y:345,w:54,h:55};
+        hubRoomPortals=[
+            {x:70,y:300,w:62,h:100,targetRoom:1,fromRight:true,label:'← ЗАЛ 1: ПЛОЩАДЬ',color:'#00ff66'},
+            {x:3440,y:300,w:62,h:100,targetRoom:3,fromRight:false,label:'→ ЗАЛ 3: КИБЕР-ШАХТА',color:'#b537f2'}
+        ];
+    }else if(roomNum===3){
+        hubWidth=3800;levelTheme='#b537f2';
+        platforms=[
+            {x:0,y:400,w:3800,h:400},{x:0,y:-350,w:24,h:770},{x:3776,y:-350,w:24,h:770},
+            {x:340,y:280,w:220,h:20},{x:940,y:190,w:260,h:20},{x:1580,y:270,w:240,h:20},
+            {x:2180,y:170,w:280,h:20},{x:2820,y:260,w:260,h:20}
+        ];
+        movingPlats=[
+            {x:660,y:240,sx:660,sy:240,w:140,h:20,dx:0,dy:90,spd:0.0025,phase:0,vx:0,vy:0},
+            {x:1900,y:220,sx:1900,sy:220,w:140,h:20,dx:90,dy:0,spd:0.0022,phase:1,vx:0,vy:0}
+        ];
+        bouncePads=[{x:1500,y:390,w:46,h:10},{x:2740,y:390,w:46,h:10}];
+        jetpacks=[{x:1060,y:150,taken:false}];
+        hubMiningNodes=[
+            {id:1,x:440,y:242,w:32,h:38,ready:true,cd:0},
+            {id:2,x:1060,y:362,w:32,h:38,ready:true,cd:0},
+            {id:3,x:1690,y:232,w:32,h:38,ready:true,cd:0},
+            {id:4,x:2310,y:132,w:32,h:38,ready:true,cd:0},
+            {id:5,x:2940,y:222,w:32,h:38,ready:true,cd:0}
+        ];
+        hubRoomPortals=[
+            {x:70,y:300,w:62,h:100,targetRoom:2,fromRight:true,label:'← ЗАЛ 2: БАШНЯ',color:'#00f3ff'},
+            {x:3640,y:300,w:62,h:100,targetRoom:4,fromRight:false,label:'→ ЗАЛ 4: АРЕНА ГОНОК',color:'#ffd700'}
+        ];
+    }else{
+        hubWidth=3200;levelTheme='#ffd700';
+        platforms=[
+            {x:0,y:400,w:3200,h:400},{x:0,y:-350,w:24,h:770},{x:3176,y:-350,w:24,h:770},
+            {x:360,y:280,w:220,h:20},{x:680,y:160,w:220,h:20},{x:1000,y:40,w:260,h:20}
+        ];
+        bouncePads=[{x:300,y:390,w:46,h:10},{x:620,y:390,w:46,h:10},{x:1420,y:390,w:46,h:10}];
+        hubChest={x:1110,y:4,w:42,h:36,opened:false};
+        hubPortals=[
+            {x:1820,y:305,w:56,h:95,lvl:1,label:'ГОНКА: УР. 1',color:'#00f3ff'},
+            {x:2030,y:305,w:56,h:95,lvl:10,label:'БОСС: УР. 10',color:'#b537f2'},
+            {x:2240,y:305,w:56,h:95,lvl:25,label:'МЕГА-БОСС: 25',color:'#ff007f'},
+            {x:2450,y:305,w:56,h:95,lvl:50,label:'ФИНАЛ: УР. 50',color:'#ef4444'},
+            {x:2680,y:305,w:56,h:95,lvl:0,label:'СЛУЧАЙНЫЙ (1-50)',color:'#00ff66'}
+        ];
+        hubRoomPortals=[
+            {x:70,y:300,w:62,h:100,targetRoom:3,fromRight:true,label:'← ЗАЛ 3: КИБЕР-ШАХТА',color:'#b537f2'}
+        ];
+    }
+
+    const sx=spawnFromRight?(hubWidth-240):180;
+    resetPlayer(sx,320);
+    hideAll();
+    chatOverlay.classList.remove('hidden');
+    const rNames={1:'ЗАЛ 1: ПЛОЩАДЬ',2:'ЗАЛ 2: БАШНЯ',3:'ЗАЛ 3: ШАХТА',4:'ЗАЛ 4: АРЕНА'};
+    modeHud.innerHTML=spectateTargetId?`👁️ СЛЕЖКА: <span>${rNames[roomNum]}</span>`:`ХАБ: <span>${rNames[roomNum]}</span>`;
+    gameRunning=true;syncOnlineLoop();
+}
+function startLevel(lvl,keepSpec=false){
+    if(isBanned||!isLoggedIn)return;
+    if(!keepSpec)stopSpectate(false);
+    initAudio();gameMode='level';currentLevelIndex=lvl;
+    hubPanels=[];hubPortals=[];hubRoomPortals=[];hubCrystals=[];hubMiningNodes=[];hubChest=null;
+    const d=buildLevelData(lvl);
+    platforms=d.platforms;movingPlats=d.movingPlats;fallingPlats=d.fallingPlats;hazards=d.hazards;coins=d.coins;
+    bouncePads=d.bouncePads;boostPads=d.boostPads;portals=d.portals;magnets=d.magnets;jetpacks=d.jetpacks;
+    goal=d.goal;boss=d.boss;levelTheme=d.theme;
+    resetPlayer(140,320);hideAll();
+    chatOverlay.classList.remove('hidden');
+    modeHud.innerHTML=spectateTargetId?`👁️ СЛЕЖКА: <span>УР. ${lvl}</span>`:`УРОВЕНЬ: <span>${lvl} / 50</span>`;
+    gameRunning=true;syncOnlineLoop();
+}
+
+function startEndless(){
+    if(isBanned||!isLoggedIn)return;
+    stopSpectate(false);
+    initAudio();gameMode='endless';levelTheme='#00f3ff';boss=null;
+    hubPanels=[];hubPortals=[];hubRoomPortals=[];hubCrystals=[];hubMiningNodes=[];hubChest=null;
+    platforms=[{x:0,y:380,w:560,h:600}];movingPlats=[];fallingPlats=[];hazards=[];coins=[{x:260,y:340,taken:false}];
+    bouncePads=[];boostPads=[];portals=[];magnets=[];jetpacks=[];goal=null;generatedUntilX=560;lastPlatformY=380;
+    resetPlayer(140,320);while(generatedUntilX<2400)generateEndlessChunk();
+    hideAll();chatOverlay.classList.add('hidden');
+    modeHud.innerHTML=`ДИСТАНЦИЯ: <span id="live-dist">0 м</span>`;gameRunning=true;
+}
+
+function restartMode(){
+    if(gameMode==='hub')startHub(hubRoom,false,false);
+    else if(gameMode==='level')startLevel(currentLevelIndex);
+    else if(gameMode==='endless')startEndless();
+}
+
 function spawnSkyCoinTrail(startX,baseY){
     for(let i=0;i<18;i++){
         coins.push({x:startX+120+i*62,y:baseY-260+Math.sin(i*0.6)*22,taken:false});
@@ -811,9 +947,9 @@ function spawnSkyCoinTrail(startX,baseY){
 
 function addMixedSection(state,difficulty,rand){
     const p=state.p,fp=state.fp,h=state.h,c=state.c,b=state.b,bo=state.bo,po=state.po,m=state.m,jp=state.jp;
-    const gap=Math.floor(100+difficulty*35+rand()*(75+difficulty*40));
+    const gap=Math.floor(100+difficulty*40+rand()*(75+difficulty*45));
     let curX=state.curX+gap;
-    let curY=Math.max(130,Math.min(405,state.curY+(rand()-0.5)*150));
+    let curY=Math.max(130,Math.min(405,state.curY+(rand()-0.5)*155));
 
     if(rand()<0.4)c.push({x:curX-Math.floor(gap/2),y:curY-48,taken:false});
 
@@ -826,7 +962,7 @@ function addMixedSection(state,difficulty,rand){
         const bw=90+Math.floor(rand()*50),bx=curX+110;
         p.push({x:bx,y:curY-156,w:bw,h:130});
         c.push({x:bx+Math.floor(bw/2),y:curY-18,taken:false});
-        if(rand()<0.5+difficulty*0.3){
+        if(rand()<0.5+difficulty*0.35){
             h.push({x:bx+bw+75,y:curY-16,w:40,h:16,blink:rand()<0.6,phase:rand()*5});
         }
         curX+=w;
@@ -905,6 +1041,7 @@ function addMixedSection(state,difficulty,rand){
     state.curX=curX;
     state.curY=curY;
 }
+
 function buildLevelData(lvl){
     let seed=lvl*9973+1337;
     const seededRand=()=>{seed=(seed*1664525+1013904223)%4294967296;return seed/4294967296;};
@@ -913,15 +1050,15 @@ function buildLevelData(lvl){
     const state={p:[],mp:[],fp:[],h:[],c:[],b:[],bo:[],po:[],m:[],jp:[],curX:420,curY:380};
     state.p.push({x:0,y:380,w:420,h:600});
     if(lvl%4===0)state.m.push({x:320,y:335,taken:false});
-    const difficulty=Math.min(1.0,lvl/20);
-    const sectionsCount=5+Math.floor(lvl*0.65);
+    const difficulty=Math.min(1.0,lvl/50);
+    const sectionsCount=5+Math.floor(lvl*0.42);
     for(let i=0;i<sectionsCount;i++)addMixedSection(state,difficulty,seededRand);
 
     let bossObj=null;
     if(lvl%5===0){
         state.curX+=110;
         state.p.push({x:state.curX,y:state.curY,w:620,h:600});
-        bossObj={x:state.curX+420,y:state.curY-220,baseY:state.curY-220,w:64,h:64,shootTimer:0,hp:lvl>=10?2:1};
+        bossObj={x:state.curX+420,y:state.curY-220,baseY:state.curY-220,w:64,h:64,shootTimer:0,hp:lvl>=25?3:(lvl>=10?2:1)};
         state.curX+=620;
     }else if(lvl%2===0){
         const pitW=320,pitDepth=400,pitBot=state.curY+pitDepth;
@@ -959,83 +1096,6 @@ function generateEndlessChunk(){
     lastPlatformY=state.curY;
 }
 
-function resetPlayer(){
-    player.x=140;player.y=320;player.vx=0;player.vy=0;player.h=player.normalH;
-    player.isSliding=false;player.slideTimer=0;player.jumpsLeft=2;player.facing=1;
-    player.wallDir=0;player.magnetTimer=0;player.jetpackTimer=0;player.tpCooldown=0;
-    cargoBox={x:1420,y:364,w:30,h:36,carried:false};
-    keys.left=keys.right=keys.up=keys.down=false;
-    cameraX=0;cameraY=0;particles=[];trail=[];runCoins=0;maxDistance=0;
-    magnetHud.classList.add('hidden');jetpackHud.classList.add('hidden');
-}
-
-function startHub(keepSpec=false){
-    if(isBanned||!isLoggedIn)return;
-    if(!keepSpec)stopSpectate(false);
-    initAudio();gameMode='hub';levelTheme='#00ff66';boss=null;goal=null;
-    movingPlats=[];fallingPlats=[];hazards=[];coins=[];boostPads=[];portals=[];magnets=[];jetpacks=[];
-    platforms=[
-        {x:0,y:400,w:2900,h:400},
-        {x:0,y:0,w:24,h:420},
-        {x:2876,y:0,w:24,h:420},
-        {x:280,y:285,w:220,h:20},
-        {x:620,y:215,w:240,h:20},
-        {x:980,y:285,w:220,h:20},
-        {x:1640,y:295,w:180,h:20},
-        {x:1880,y:230,w:160,h:20}
-    ];
-    bouncePads=[
-        {x:540,y:390,w:46,h:10},
-        {x:1260,y:390,w:46,h:10}
-    ];
-    hubPanels=[
-        {id:1,x:360,y:346,w:36,h:54,broken:true,cooldown:0},
-        {id:2,x:720,y:161,w:36,h:54,broken:true,cooldown:0},
-        {id:3,x:1080,y:231,w:36,h:54,broken:true,cooldown:0}
-    ];
-    hubPortals=[
-        {x:2320,y:310,w:54,h:90,lvl:1,label:'ГОНКА: УР. 1',color:'#00f3ff'},
-        {x:2460,y:310,w:54,h:90,lvl:2,label:'ГОНКА: УР. 2',color:'#b537f2'},
-        {x:2600,y:310,w:54,h:90,lvl:3,label:'ГОНКА: УР. 3',color:'#ff007f'},
-        {x:2740,y:310,w:54,h:90,lvl:0,label:'СЛУЧАЙНЫЙ УР.',color:'#ffd700'}
-    ];
-    resetPlayer();hideAll();
-    chatOverlay.classList.remove('hidden');
-    modeHud.innerHTML=spectateTargetId?`👁️ СЛЕЖКА: <span>ХАБ</span>`:`РЕЖИМ: <span>ОБЩИЙ ХАБ</span>`;
-    gameRunning=true;syncOnlineLoop();
-}
-
-function startLevel(lvl,keepSpec=false){
-    if(isBanned||!isLoggedIn)return;
-    if(!keepSpec)stopSpectate(false);
-    initAudio();gameMode='level';currentLevelIndex=lvl;hubPanels=[];hubPortals=[];
-    const d=buildLevelData(lvl);
-    platforms=d.platforms;movingPlats=d.movingPlats;fallingPlats=d.fallingPlats;hazards=d.hazards;coins=d.coins;
-    bouncePads=d.bouncePads;boostPads=d.boostPads;portals=d.portals;magnets=d.magnets;jetpacks=d.jetpacks;
-    goal=d.goal;boss=d.boss;levelTheme=d.theme;
-    resetPlayer();hideAll();
-    chatOverlay.classList.remove('hidden');
-    modeHud.innerHTML=spectateTargetId?`👁️ СЛЕЖКА: <span>УР. ${lvl}</span>`:`УРОВЕНЬ: <span>${lvl} / 20</span>`;
-    gameRunning=true;syncOnlineLoop();
-}
-
-function startEndless(){
-    if(isBanned||!isLoggedIn)return;
-    stopSpectate(false);
-    initAudio();gameMode='endless';levelTheme='#00f3ff';boss=null;hubPanels=[];hubPortals=[];
-    platforms=[{x:0,y:380,w:560,h:600}];movingPlats=[];fallingPlats=[];hazards=[];coins=[{x:260,y:340,taken:false}];
-    bouncePads=[];boostPads=[];portals=[];magnets=[];jetpacks=[];goal=null;generatedUntilX=560;lastPlatformY=380;
-    resetPlayer();while(generatedUntilX<2400)generateEndlessChunk();
-    hideAll();chatOverlay.classList.add('hidden');
-    modeHud.innerHTML=`ДИСТАНЦИЯ: <span id="live-dist">0 м</span>`;gameRunning=true;
-}
-
-function restartMode(){
-    if(gameMode==='hub')startHub();
-    else if(gameMode==='level')startLevel(currentLevelIndex);
-    else if(gameMode==='endless')startEndless();
-}
-
 function updateCheatsHUD(){
     const arr=[];
     if(activeCheats.infJump)arr.push('БЕСК.ПРЫЖОК');
@@ -1055,8 +1115,11 @@ function startSpectate(targetP){
     if(targetP.room&&targetP.room.startsWith('lvl_')){
         const lvlNum=parseInt(targetP.room.replace('lvl_',''),10)||1;
         startLevel(lvlNum,true);
+    }else if(targetP.room&&targetP.room.startsWith('hub_')){
+        const rNum=parseInt(targetP.room.replace('hub_',''),10)||1;
+        startHub(rNum,true,false);
     }else{
-        startHub(true);
+        startHub(1,true,false);
     }
 }
 
@@ -1262,7 +1325,7 @@ async function openAdminPanel(){
             const onObj=onlineByName.get(name);
             let roomLabel='Меню';
             if(onObj){
-                if(onObj.room==='hub')roomLabel='Хаб';
+                if(onObj.room&&onObj.room.startsWith('hub_'))roomLabel='Хаб Зал '+onObj.room.replace('hub_','');
                 else if(onObj.room&&onObj.room.startsWith('lvl_'))roomLabel='Ур.'+onObj.room.replace('lvl_','');
             }
             cachedAdminRows.push({
@@ -1388,30 +1451,53 @@ document.getElementById('btn-close-electric').onclick=()=>{
     electricScreen.classList.add('hidden');activePanel=null;wireState=null;gameRunning=true;
 };
 
-// Действия в Хабе: Электрик + Грузчик Энергии + Порталы
+// Действия в 4 комнатах Хаба: Порталы комнат + Электрик + Грузчик + Майнер + Сундук + Порталы гонок (1-50)
 function interactHub(){
     if(gameMode!=='hub'||!gameRunning||spectateTargetId)return;
+    for(let rp of hubRoomPortals){
+        if(checkAABB(player,rp)){
+            SFX.tp();
+            startHub(rp.targetRoom,false,rp.fromRight);
+            return;
+        }
+    }
     for(let pan of hubPanels){
         if(pan.broken&&Math.abs((player.x+player.w/2)-(pan.x+pan.w/2))<52&&Math.abs((player.y+player.h/2)-(pan.y+pan.h/2))<65){
             openElectricGame(pan);return;
         }
     }
-    if(!cargoBox.carried&&Math.abs((player.x+player.w/2)-(cargoBox.x+cargoBox.w/2))<52&&Math.abs((player.y+player.h/2)-(cargoBox.y+cargoBox.h/2))<65){
-        cargoBox.carried=true;SFX.mag();
-        spawnParticles(cargoBox.x+15,cargoBox.y+18,'#ff6b00',15);
-        return;
+    if(hubRoom===2){
+        if(!cargoBox.carried&&Math.abs((player.x+player.w/2)-(cargoBox.x+cargoBox.w/2))<52&&Math.abs((player.y+player.h/2)-(cargoBox.y+cargoBox.h/2))<65){
+            cargoBox.carried=true;SFX.mag();
+            spawnParticles(cargoBox.x+15,cargoBox.y+18,'#ff6b00',15);
+            return;
+        }
+        if(cargoBox.carried&&checkAABB(player,cargoDrop)){
+            cargoBox.carried=false;
+            cargoBox.x=1960;cargoBox.y=364;
+            saveData.coins+=55;saveProgress();SFX.win();
+            spawnParticles(cargoDrop.x+27,cargoDrop.y+25,'#00ff66',35);
+            return;
+        }
     }
-    if(cargoBox.carried&&checkAABB(player,cargoDrop)){
-        cargoBox.carried=false;
-        cargoBox.x=1420;cargoBox.y=364;
-        saveData.coins+=35;saveProgress();SFX.win();
-        spawnParticles(cargoDrop.x+25,cargoDrop.y+25,'#00ff66',35);
+    for(let node of hubMiningNodes){
+        if(node.ready&&Math.abs((player.x+player.w/2)-(node.x+node.w/2))<52&&Math.abs((player.y+player.h/2)-(node.y+node.h/2))<65){
+            node.ready=false;node.cd=600;
+            saveData.coins+=45;saveProgress();SFX.win();
+            spawnParticles(node.x+16,node.y+19,'#b537f2',25);
+            return;
+        }
+    }
+    if(hubChest&&!hubChest.opened&&Math.abs((player.x+player.w/2)-(hubChest.x+hubChest.w/2))<55&&Math.abs((player.y+player.h/2)-(hubChest.y+hubChest.h/2))<65){
+        hubChest.opened=true;
+        saveData.coins+=100;saveProgress();SFX.win();
+        spawnParticles(hubChest.x+21,hubChest.y+18,'#ffd700',45);
         return;
     }
     for(let por of hubPortals){
         if(checkAABB(player,por)){
             SFX.tp();
-            const targetLvl=por.lvl===0?(1+Math.floor(Math.random()*20)):por.lvl;
+            const targetLvl=por.lvl===0?(1+Math.floor(Math.random()*50)):por.lvl;
             startLevel(targetLvl);return;
         }
     }
@@ -1419,7 +1505,12 @@ function interactHub(){
 
 function handleDeath(){
     if(!gameRunning||spectateTargetId)return;
-    if(gameMode==='hub'){player.x=140;player.y=320;player.vx=0;player.vy=0;cargoBox.carried=false;cargoBox.x=1420;cargoBox.y=364;return;}
+    if(gameMode==='hub'){
+        const sx=hubRoom===1?180:220;
+        player.x=sx;player.y=320;player.vx=0;player.vy=0;
+        cargoBox.carried=false;if(hubRoom===2){cargoBox.x=1960;cargoBox.y=364;}
+        return;
+    }
     gameRunning=false;SFX.die();
     spawnParticles(player.x+player.w/2,player.y+player.h/2,getSkin().glow,35);
     saveData.coins+=runCoins;
@@ -1440,12 +1531,12 @@ function handleWin(){
     const bonus=5+currentLevelIndex,total=runCoins+bonus;
     saveData.coins+=total;
     if(!saveData.completedLevels.includes(currentLevelIndex))saveData.completedLevels.push(currentLevelIndex);
-    if(currentLevelIndex<20&&saveData.unlockedLevel<=currentLevelIndex)saveData.unlockedLevel=currentLevelIndex+1;
+    if(currentLevelIndex<50&&saveData.unlockedLevel<=currentLevelIndex)saveData.unlockedLevel=currentLevelIndex+1;
     saveProgress();
     endTitle.textContent=`УРОВЕНЬ ${currentLevelIndex} ПРОЙДЕН!`;endTitle.style.color='#00ff66';
     endDesc.textContent=`Награда +${bonus} и монеты +${runCoins} (всего +${total} 🪙)`;
-    if(currentLevelIndex<20){btnEndPrimary.textContent=`УРОВЕНЬ ${currentLevelIndex+1} →`;btnEndPrimary.onclick=()=>startLevel(currentLevelIndex+1);}
-    else{btnEndPrimary.textContent='ВСЕ 20 УРОВНЕЙ ПРОЙДЕНЫ!';btnEndPrimary.onclick=openLevels;}
+    if(currentLevelIndex<50){btnEndPrimary.textContent=`УРОВЕНЬ ${currentLevelIndex+1} →`;btnEndPrimary.onclick=()=>startLevel(currentLevelIndex+1);}
+    else{btnEndPrimary.textContent='ВСЕ 50 УРОВНЕЙ ПРОЙДЕНЫ!';btnEndPrimary.onclick=openLevels;}
     endScreen.classList.remove('hidden');
 }
 
@@ -1453,9 +1544,9 @@ function openLevels(){
     if(isBanned||!isLoggedIn)return;
     stopSpectate(false);
     gameRunning=false;gameMode='menu';chatOverlay.classList.add('hidden');
-    modeHud.innerHTML=`РЕЖИМ: <span>УРОВНИ</span>`;hideAll();
+    modeHud.innerHTML=`РЕЖИМ: <span>УРОВНИ (50)</span>`;hideAll();
     const grid=document.getElementById('levels-grid');grid.innerHTML='';
-    for(let i=1;i<=20;i++){
+    for(let i=1;i<=50;i++){
         const unl=i<=saveData.unlockedLevel,comp=saveData.completedLevels.includes(i);
         const card=document.createElement('div');
         card.className='lvl-card'+(comp?' completed':'')+(!unl?' locked':'');
@@ -1465,7 +1556,6 @@ function openLevels(){
     }
     levelsScreen.classList.remove('hidden');
 }
-
 let shopTab='skins';
 function renderShop(){
     updateTopHUD();
@@ -1591,7 +1681,7 @@ bindTouch('btn-use',()=>interactHub(),null);
 
 function getRoomKey(){
     if(spectateTargetId)return 'spec';
-    if(gameMode==='hub')return 'hub';
+    if(gameMode==='hub')return 'hub_'+hubRoom;
     if(gameMode==='level')return 'lvl_'+currentLevelIndex;
     return 'menu';
 }
@@ -1656,7 +1746,7 @@ async function syncOnlineLoop(){
         myIdHudEl.textContent=myOnlineId;
 
         const fresh={};
-        const currentViewRoom=gameMode==='hub'?'hub':(gameMode==='level'?'lvl_'+currentLevelIndex:'menu');
+        const currentViewRoom=gameMode==='hub'?('hub_'+hubRoom):(gameMode==='level'?'lvl_'+currentLevelIndex:'menu');
         if(data){
             for(let id in data){
                 const p=data[id];
@@ -1681,7 +1771,7 @@ async function syncOnlineLoop(){
             if(!sp||nowTs-sp.ts>20000){
                 stopSpectate(true);
             }else if(sp.room&&sp.room!==currentViewRoom){
-                if(sp.room==='hub')startHub(true);
+                if(sp.room.startsWith('hub_'))startHub(parseInt(sp.room.replace('hub_',''),10)||1,true,false);
                 else if(sp.room.startsWith('lvl_'))startLevel(parseInt(sp.room.replace('lvl_',''),10)||1,true);
             }
         }
@@ -1723,7 +1813,7 @@ async function syncOnlineLoop(){
                 fetch(`${DB_URL}/bans/${sKey}.json`).then(r=>r.json()),
                 fetch(`${DB_URL}/bans/${oldKey}.json`).then(r=>r.json()),
                 fetch(`${DB_URL}/gifts/${sKey}.json`).then(r=>r.json()),
-                gameMode==='hub'?fetch(`${DB_URL}/hubPanels.json`).then(r=>r.json()):Promise.resolve(null)
+                (gameMode==='hub'&&hubRoom===1)?fetch(`${DB_URL}/hubPanels.json`).then(r=>r.json()):Promise.resolve(null)
             ]).then(async([b1,b2,giftsData,pData])=>{
                 if(b1||b2){triggerBanScreen(myNick);return;}
                 if(giftsData){
@@ -1743,7 +1833,7 @@ async function syncOnlineLoop(){
                         if(!shopScreen.classList.contains('hidden'))renderShop();
                     }
                 }
-                if(pData&&gameMode==='hub'){
+                if(pData&&gameMode==='hub'&&hubRoom===1){
                     const tNow=Date.now();
                     for(let pan of hubPanels){
                         const info=pData[pan.id];
@@ -1804,6 +1894,25 @@ function update(now){
                 if(pan.cooldown<=0)pan.broken=true;
             }
         }
+        for(let node of hubMiningNodes){
+            if(!node.ready&&node.cd>0){
+                node.cd--;
+                if(node.cd<=0)node.ready=true;
+            }
+        }
+        // Сбор кристаллов в Зале 1 (задание +60 монет за все 6)
+        if(hubRoom===1&&hubCrystals.length>0){
+            for(let cr of hubCrystals){
+                if(!cr.taken&&checkAABB(player,{x:cr.x-14,y:cr.y-14,w:28,h:28})){
+                    cr.taken=true;SFX.coin();spawnParticles(cr.x,cr.y,'#00f3ff',14);
+                    if(hubCrystals.every(item=>item.taken)){
+                        saveData.coins+=60;saveProgress();SFX.win();
+                        spawnParticles(player.x+14,player.y+23,'#ffd700',40);
+                        setTimeout(()=>{if(gameMode==='hub'&&hubRoom===1)hubCrystals.forEach(item=>item.taken=false);},4000);
+                    }
+                }
+            }
+        }
     }
 
     if(player.magnetTimer>0){
@@ -1832,10 +1941,10 @@ function update(now){
     if(boss){
         boss.y=boss.baseY+Math.sin(now/350)*95;
         boss.shootTimer++;
-        const interval=boss.hp>1?65:95;
+        const interval=boss.hp>=3?48:(boss.hp>1?65:95);
         if(boss.shootTimer>=interval&&Math.abs(player.x-boss.x)<850){
             boss.shootTimer=0;
-            hazards.push({x:boss.x-20,y:boss.y+boss.h/2-6,w:24,h:12,vx:-6.5,blink:false,phase:0});
+            hazards.push({x:boss.x-20,y:boss.y+boss.h/2-6,w:24,h:12,vx:-6.8,blink:false,phase:0});
             SFX.die();
         }
     }
@@ -1960,7 +2069,7 @@ function update(now){
             jp.taken=true;player.jetpackTimer=420;player.jetStartY=player.y;
             jetpackHud.classList.remove('hidden');SFX.jet();
             spawnParticles(jp.x,jp.y,'#ff6b00',25);
-            spawnSkyCoinTrail(player.x,player.y);
+            if(gameMode!=='hub')spawnSkyCoinTrail(player.x,player.y);
         }
     }
     for(let mag of magnets){
@@ -2004,7 +2113,7 @@ function update(now){
 
     const targetCamX=player.x-canvas.width*0.32;
     cameraX+=(targetCamX-cameraX)*0.12;if(cameraX<0)cameraX=0;
-    if(gameMode==='hub'&&cameraX>2900-canvas.width)cameraX=2900-canvas.width;
+    if(gameMode==='hub'&&cameraX>hubWidth-canvas.width)cameraX=hubWidth-canvas.width;
     const targetCamY=player.y-canvas.height*0.58;
     cameraY+=(targetCamY-cameraY)*0.12;
     if(cameraY>460)cameraY=460;
@@ -2057,49 +2166,88 @@ function draw(now){
         ctx.strokeRect(fp.x,fp.y,fp.w,fp.h);ctx.shadowBlur=0;
     }
 
+    const pulse=Math.sin(now/180)*2;
     if(gameMode==='hub'){
         ctx.font='bold 14px sans-serif';ctx.textAlign='center';
-        ctx.fillStyle='#00ff66';ctx.fillText('⚡ РАБОТА ЭЛЕКТРИКА (ЧИНИ ЩИТКИ +25 🪙)',720,100);
-        ctx.fillStyle='#ff6b00';ctx.fillText('📦 РАБОТА ГРУЗЧИКА ЭНЕРГИИ (+35 🪙)',1740,160);
-        ctx.fillStyle='#00f3ff';ctx.fillText('🏁 ПОРТАЛЫ ГОНОК НА УРОВНИ →',2530,240);
+        if(hubRoom===1){
+            const takenCount=hubCrystals.filter(c=>c.taken).length;
+            ctx.fillStyle='#00ff66';ctx.fillText('⚡ РАБОТА ЭЛЕКТРИКА (4 ЩИТКА ПО +25 🪙)',920,70);
+            ctx.fillStyle='#00f3ff';ctx.fillText(`💎 ЗАДАНИЕ: СОБЕРИ ВСЕ КРИСТАЛЛЫ (${takenCount}/6) → +60 🪙`,1850,45);
+            for(let cr of hubCrystals){
+                if(cr.taken)continue;
+                ctx.shadowBlur=16;ctx.shadowColor='#00f3ff';ctx.fillStyle='#00f3ff';
+                ctx.beginPath();ctx.moveTo(cr.x,cr.y-12+pulse);ctx.lineTo(cr.x+9,cr.y+pulse);ctx.lineTo(cr.x,cr.y+12+pulse);ctx.lineTo(cr.x-9,cr.y+pulse);ctx.closePath();ctx.fill();ctx.shadowBlur=0;
+            }
+        }else if(hubRoom===2){
+            ctx.fillStyle='#00f3ff';ctx.fillText('🏙️ НЕОНОВАЯ ПАРКУР-БАШНЯ',1150,-90);
+            ctx.fillStyle='#ff6b00';ctx.fillText('📦 РАБОТА ГРУЗЧИКА ЭНЕРГИИ (+55 🪙)',2540,140);
+            ctx.strokeStyle='#00ff66';ctx.lineWidth=2.5;ctx.strokeRect(cargoDrop.x,cargoDrop.y,cargoDrop.w,cargoDrop.h);
+            ctx.fillStyle='rgba(0,255,102,0.18)';ctx.fillRect(cargoDrop.x,cargoDrop.y,cargoDrop.w,cargoDrop.h);
+            ctx.fillStyle='#00ff66';ctx.font='bold 11px sans-serif';
+            ctx.fillText('ТЕРМИНАЛ СДАЧИ',cargoDrop.x+cargoDrop.w/2,cargoDrop.y-10);
+            if(!cargoBox.carried){
+                ctx.fillStyle='#ff6b00';ctx.strokeStyle='#fde047';ctx.lineWidth=2;
+                ctx.fillRect(cargoBox.x,cargoBox.y,cargoBox.w,cargoBox.h);ctx.strokeRect(cargoBox.x,cargoBox.y,cargoBox.w,cargoBox.h);
+                ctx.fillStyle='#fff';ctx.fillText('⚡',cargoBox.x+15,cargoBox.y+23);
+                if(!spectateTargetId&&Math.abs((player.x+player.w/2)-(cargoBox.x+cargoBox.w/2))<52&&Math.abs((player.y+player.h/2)-(cargoBox.y+cargoBox.h/2))<65){
+                    ctx.fillStyle='#ffd700';ctx.fillText('[E] ВЗЯТЬ ГРУЗ (+55 🪙)',cargoBox.x+15,cargoBox.y-12);
+                }
+            }else if(!spectateTargetId&&checkAABB(player,cargoDrop)){
+                ctx.fillStyle='#00ff66';ctx.font='bold 12px sans-serif';
+                ctx.fillText('[E] СДАТЬ ГРУЗ (+55 🪙)',cargoDrop.x+cargoDrop.w/2,cargoDrop.y-26);
+            }
+        }else if(hubRoom===3){
+            ctx.fillStyle='#b537f2';ctx.fillText('⛏️ КИБЕР-ШАХТА: ДОБЫЧА КРИПТО-БЛОКОВ (+45 🪙)',1700,70);
+            for(let node of hubMiningNodes){
+                ctx.fillStyle=node.ready?'#3b0764':'#1e1b4b';ctx.fillRect(node.x,node.y,node.w,node.h);
+                ctx.shadowBlur=node.ready?15:0;ctx.shadowColor='#e879f9';
+                ctx.strokeStyle=node.ready?'#e879f9':'#475569';ctx.lineWidth=2.5;ctx.strokeRect(node.x,node.y,node.w,node.h);ctx.shadowBlur=0;
+                ctx.fillStyle=node.ready?'#f0abfc':'#64748b';ctx.font='bold 15px sans-serif';
+                ctx.fillText(node.ready?'💎':'...',node.x+16,node.y+25);
+                if(!spectateTargetId&&node.ready&&Math.abs((player.x+player.w/2)-(node.x+node.w/2))<52&&Math.abs((player.y+player.h/2)-(node.y+node.h/2))<65){
+                    ctx.fillStyle='#ffd700';ctx.font='bold 11px sans-serif';
+                    ctx.fillText('[E] ДОБЫТЬ (+45 🪙)',node.x+16,node.y-10);
+                }
+            }
+        }else if(hubRoom===4){
+            ctx.fillStyle='#ffd700';ctx.fillText('🏆 ЗАЛ СЛАВЫ И ПОРТАЛЫ ГОНОК (1–50)',2250,210);
+            if(hubChest){
+                ctx.fillStyle=hubChest.opened?'#334155':'#b45309';ctx.fillRect(hubChest.x,hubChest.y,hubChest.w,hubChest.h);
+                ctx.strokeStyle='#ffd700';ctx.lineWidth=2.5;ctx.strokeRect(hubChest.x,hubChest.y,hubChest.w,hubChest.h);
+                ctx.fillStyle='#ffd700';ctx.font='bold 11px sans-serif';
+                ctx.fillText(hubChest.opened?'ОТКРЫТО':'🎁 СУНДУК',hubChest.x+21,hubChest.y-8);
+                if(!spectateTargetId&&!hubChest.opened&&Math.abs((player.x+player.w/2)-(hubChest.x+hubChest.w/2))<55&&Math.abs((player.y+player.h/2)-(hubChest.y+hubChest.h/2))<65){
+                    ctx.fillStyle='#00ff66';ctx.fillText('[E] ОТКРЫТЬ (+100 🪙)',hubChest.x+21,hubChest.y-24);
+                }
+            }
+        }
 
         for(let pan of hubPanels){
             ctx.fillStyle='#111827';ctx.fillRect(pan.x,pan.y,pan.w,pan.h);
             ctx.shadowBlur=14;ctx.shadowColor=pan.broken?'#facc15':'#00ff66';
             ctx.strokeStyle=pan.broken?'#facc15':'#00ff66';ctx.lineWidth=2.5;
             ctx.strokeRect(pan.x,pan.y,pan.w,pan.h);ctx.shadowBlur=0;
-            ctx.fillStyle=pan.broken?'#facc15':'#00ff66';
-            ctx.font='bold 16px sans-serif';
+            ctx.fillStyle=pan.broken?'#facc15':'#00ff66';ctx.font='bold 16px sans-serif';
             ctx.fillText(pan.broken?'⚡':'✔',pan.x+pan.w/2,pan.y+33);
-
             if(!spectateTargetId&&pan.broken&&Math.abs((player.x+player.w/2)-(pan.x+pan.w/2))<52&&Math.abs((player.y+player.h/2)-(pan.y+pan.h/2))<65){
                 ctx.fillStyle='#ffd700';ctx.font='bold 12px sans-serif';
                 ctx.fillText('[E] ЧИНИТЬ (+25 🪙)',pan.x+pan.w/2,pan.y-12);
             }
         }
 
-        ctx.strokeStyle='#00ff66';ctx.lineWidth=2.5;ctx.strokeRect(cargoDrop.x,cargoDrop.y,cargoDrop.w,cargoDrop.h);
-        ctx.fillStyle='rgba(0,255,102,0.18)';ctx.fillRect(cargoDrop.x,cargoDrop.y,cargoDrop.w,cargoDrop.h);
-        ctx.fillStyle='#00ff66';ctx.font='bold 11px sans-serif';
-        ctx.fillText('ТЕРМИНАЛ СДАЧИ',cargoDrop.x+cargoDrop.w/2,cargoDrop.y-10);
-
-        if(!cargoBox.carried){
-            ctx.fillStyle='#ff6b00';ctx.strokeStyle='#fde047';ctx.lineWidth=2;
-            ctx.fillRect(cargoBox.x,cargoBox.y,cargoBox.w,cargoBox.h);
-            ctx.strokeRect(cargoBox.x,cargoBox.y,cargoBox.w,cargoBox.h);
-            ctx.fillStyle='#fff';ctx.fillText('⚡',cargoBox.x+15,cargoBox.y+23);
-            if(!spectateTargetId&&Math.abs((player.x+player.w/2)-(cargoBox.x+cargoBox.w/2))<52&&Math.abs((player.y+player.h/2)-(cargoBox.y+cargoBox.h/2))<65){
-                ctx.fillStyle='#ffd700';ctx.fillText('[E] ВЗЯТЬ ГРУЗ (+35 🪙)',cargoBox.x+15,cargoBox.y-12);
+        for(let rp of hubRoomPortals){
+            ctx.shadowBlur=22;ctx.shadowColor=rp.color;ctx.strokeStyle=rp.color;ctx.lineWidth=3.5;
+            ctx.strokeRect(rp.x,rp.y,rp.w,rp.h);ctx.fillStyle=rp.color+'33';ctx.fillRect(rp.x,rp.y,rp.w,rp.h);ctx.shadowBlur=0;
+            ctx.fillStyle='#fff';ctx.font='bold 11px sans-serif';
+            ctx.fillText(rp.label,rp.x+rp.w/2,rp.y-10);
+            if(!spectateTargetId&&checkAABB(player,rp)){
+                ctx.fillStyle='#ffd700';ctx.fillText('[E] ПЕРЕЙТИ В ЗАЛ',rp.x+rp.w/2,rp.y-26);
             }
-        }else if(!spectateTargetId&&checkAABB(player,cargoDrop)){
-            ctx.fillStyle='#00ff66';ctx.font='bold 12px sans-serif';
-            ctx.fillText('[E] СДАТЬ ГРУЗ (+35 🪙)',cargoDrop.x+cargoDrop.w/2,cargoDrop.y-26);
         }
 
         for(let por of hubPortals){
             ctx.shadowBlur=18;ctx.shadowColor=por.color;ctx.strokeStyle=por.color;ctx.lineWidth=3;
-            ctx.strokeRect(por.x,por.y,por.w,por.h);
-            ctx.fillStyle=por.color+'28';ctx.fillRect(por.x,por.y,por.w,por.h);ctx.shadowBlur=0;
+            ctx.strokeRect(por.x,por.y,por.w,por.h);ctx.fillStyle=por.color+'28';ctx.fillRect(por.x,por.y,por.w,por.h);ctx.shadowBlur=0;
             ctx.fillStyle='#fff';ctx.font='bold 11px sans-serif';
             ctx.fillText(por.label,por.x+por.w/2,por.y-10);
             if(!spectateTargetId&&checkAABB(player,por)){
@@ -2130,7 +2278,6 @@ function draw(now){
         ctx.fillStyle='#fde047';ctx.fillRect(boss.x+14,boss.y+25,8,6);ctx.shadowBlur=0;
     }
 
-    const pulse=Math.sin(now/180)*2;
     for(let jp of jetpacks){
         if(jp.taken)continue;
         ctx.shadowBlur=18;ctx.shadowColor='#ff6b00';ctx.fillStyle='#ff6b00';
@@ -2221,13 +2368,13 @@ function draw(now){
 function loop(now){update(now);draw(now);requestAnimationFrame(loop);}
 
 document.getElementById('open-menu-btn').onclick=openMenu;
-document.getElementById('btn-start-hub').onclick=()=>startHub(false);
+document.getElementById('btn-start-hub').onclick=()=>startHub(1,false,false);
 document.getElementById('btn-goto-levels').onclick=openLevels;
 document.getElementById('btn-start-endless').onclick=startEndless;
 document.getElementById('btn-goto-shop').onclick=openShop;
 document.getElementById('btn-back-from-levels').onclick=openMenu;
 document.getElementById('btn-back-from-shop').onclick=openMenu;
-document.getElementById('btn-end-hub').onclick=()=>startHub(false);
+document.getElementById('btn-end-hub').onclick=()=>startHub(1,false,false);
 document.getElementById('btn-end-menu').onclick=openMenu;
 document.getElementById('reset-btn').onclick=restartMode;
 document.getElementById('tab-skins').onclick=()=>{shopTab='skins';renderShop();};
