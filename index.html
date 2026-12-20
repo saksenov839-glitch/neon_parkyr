@@ -28,9 +28,11 @@ canvas{display:block;width:100%;height:100%}
 .screen{position:absolute;inset:0;background:rgba(6,6,12,.94);backdrop-filter:blur(5px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:12px;z-index:10;overflow-y:auto}
 .screen h2{font-size:clamp(1.15rem,3.2vw,1.9rem);color:var(--cyan);text-shadow:0 0 15px var(--cyan);margin-bottom:5px;letter-spacing:2px;text-transform:uppercase}
 .screen p{color:#cbd5e1;margin-bottom:10px;font-size:clamp(.78rem,1.9vw,.92rem);max-width:580px;line-height:1.3}
-.menu-buttons{display:flex;flex-direction:column;gap:9px;width:100%;max-width:310px}
+.menu-buttons{display:flex;flex-direction:column;gap:9px;width:100%;max-width:330px}
 .btn-main{background:rgba(0,243,255,.12);color:#fff;border:2px solid var(--cyan);padding:10px 16px;font-size:.92rem;font-weight:800;border-radius:10px;cursor:pointer;letter-spacing:1.2px;text-transform:uppercase;box-shadow:0 0 15px rgba(0,243,255,.25);transition:.15s}
 .btn-main:hover{background:var(--cyan);color:#05050a;box-shadow:0 0 25px rgba(0,243,255,.8);transform:scale(1.03)}
+.btn-main.hub{border-color:var(--green);background:rgba(0,255,102,.14);box-shadow:0 0 18px rgba(0,255,102,.3)}
+.btn-main.hub:hover{background:var(--green);color:#05050a;box-shadow:0 0 28px rgba(0,255,102,.9)}
 .btn-main.endless{border-color:var(--pink);background:rgba(255,0,127,.12)}
 .btn-main.endless:hover{background:var(--pink);color:#fff;box-shadow:0 0 25px rgba(255,0,127,.8)}
 .btn-main.shop{border-color:var(--gold);background:rgba(255,215,0,.12)}
@@ -64,10 +66,18 @@ canvas{display:block;width:100%;height:100%}
 .btn-restart:hover{background:var(--pink);color:#fff}
 .mobile-controls{display:none;justify-content:space-between;align-items:center;margin-top:10px;gap:10px;touch-action:none}
 .touch-group{display:flex;gap:8px}
-.touch-btn{width:64px;height:64px;border-radius:14px;background:rgba(0,243,255,.08);border:2px solid rgba(0,243,255,.45);color:var(--cyan);font-size:1.35rem;font-weight:800;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:pointer}
-.touch-btn.action-slide{border-color:rgba(181,55,242,.6);color:var(--purple);background:rgba(181,55,242,.1);font-size:.8rem;width:74px}
-.touch-btn.action-jump{border-color:rgba(0,255,102,.6);color:var(--green);background:rgba(0,255,102,.1);font-size:.8rem;width:80px}
+.touch-btn{width:60px;height:60px;border-radius:14px;background:rgba(0,243,255,.08);border:2px solid rgba(0,243,255,.45);color:var(--cyan);font-size:1.3rem;font-weight:800;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:pointer}
+.touch-btn.action-use{border-color:rgba(255,215,0,.75);color:var(--gold);background:rgba(255,215,0,.15);font-size:.75rem;width:68px}
+.touch-btn.action-slide{border-color:rgba(181,55,242,.6);color:var(--purple);background:rgba(181,55,242,.1);font-size:.78rem;width:70px}
+.touch-btn.action-jump{border-color:rgba(0,255,102,.6);color:var(--green);background:rgba(0,255,102,.1);font-size:.78rem;width:76px}
 .touch-btn.active{transform:scale(.93);background:rgba(0,243,255,.3)}
+
+/* Мини-игра Электрик (щиток) */
+.electric-box{background:#0b0d17;border:2px solid var(--gold);box-shadow:0 0 30px rgba(255,215,0,.35);border-radius:14px;padding:14px 18px;width:92%;max-width:440px;display:flex;flex-direction:column;align-items:center;gap:10px}
+.electric-box h3{color:var(--gold);letter-spacing:1.5px;font-size:1.15rem;text-transform:uppercase}
+.electric-hint{font-size:.78rem;color:#94a3b8}
+#wireCanvas{background:#05060b;border:1px solid rgba(255,255,255,.15);border-radius:10px;width:100%;max-width:380px;height:210px;cursor:pointer;touch-action:none}
+
 @media (pointer:coarse),(max-width:820px){
 body{padding:8px;justify-content:flex-start}
 header{margin-bottom:6px}
@@ -83,7 +93,7 @@ h1{font-size:1.35rem;letter-spacing:2px}
 <body>
 <header>
 <h1>NEON PARKOUR</h1>
-<div class="subtitle">20 уровней • Бесконечный режим • Гардероб</div>
+<div class="subtitle">Общий Хаб • Работа Электрика • 20 уровней</div>
 </header>
 <div class="game-wrapper">
 <div class="hud">
@@ -103,8 +113,9 @@ h1{font-size:1.35rem;letter-spacing:2px}
 <canvas id="gameCanvas" width="900" height="480"></canvas>
 <div id="menu-screen" class="screen">
 <h2>NEON PARKOUR</h2>
-<p>Выбирай режим игры или загляни в гардероб.</p>
+<p>Заходи в Общий Хаб чинить щитки и бегать гонки или выбирай одиночный режим.</p>
 <div class="menu-buttons">
+<button class="btn-main hub" id="btn-start-hub">⚡ ОБЩИЙ ХАБ (ЭЛЕКТРИК И ГОНКИ)</button>
 <button class="btn-main" id="btn-goto-levels">УРОВНИ (1–20)</button>
 <button class="btn-main endless" id="btn-start-endless">БЕСКОНЕЧНЫЙ РЕЖИМ</button>
 <button class="btn-main shop" id="btn-goto-shop">ГАРДЕРОБ И МАГАЗИН</button>
@@ -126,11 +137,20 @@ h1{font-size:1.35rem;letter-spacing:2px}
 <div class="shop-grid" id="shop-grid"></div>
 <button class="btn-back" id="btn-back-from-shop">← В меню</button>
 </div>
+<div id="electric-screen" class="screen hidden">
+<div class="electric-box">
+<h3>⚡ ЭЛЕКТРОЩИТОК №<span id="panel-num">1</span></h3>
+<div class="electric-hint">Соедини провода одинакового цвета (нажми слева, потом справа)</div>
+<canvas id="wireCanvas" width="380" height="210"></canvas>
+<button class="btn-back" id="btn-close-electric">Отмена</button>
+</div>
+</div>
 <div id="end-screen" class="screen hidden">
 <h2 id="end-title">ЗАБЕГ ОКОНЧЕН</h2>
 <p id="end-desc">Результат</p>
 <div class="end-buttons">
 <button class="btn-main" id="btn-end-primary">ЕЩЁ РАЗ</button>
+<button class="btn-back" id="btn-end-hub">В ОБЩИЙ ХАБ</button>
 <button class="btn-back" id="btn-end-menu">В МЕНЮ</button>
 </div>
 </div>
@@ -141,6 +161,7 @@ h1{font-size:1.35rem;letter-spacing:2px}
 <button class="touch-btn" id="btn-right">►</button>
 </div>
 <div class="touch-group">
+<button class="touch-btn action-use" id="btn-use">⚡ [E]</button>
 <button class="touch-btn action-slide" id="btn-slide">ПОДКАТ</button>
 <button class="touch-btn action-jump" id="btn-jump">ПРЫЖОК</button>
 </div>
@@ -148,8 +169,9 @@ h1{font-size:1.35rem;letter-spacing:2px}
 <div class="controls-bar">
 <div class="keys">
 <div><span class="key-badge">A</span><span class="key-badge">D</span> Бег</div>
-<div><span class="key-badge">SPACE</span> Прыжок (x2 / от стены)</div>
-<div><span class="key-badge">S</span>/<span class="key-badge">SHIFT</span> Подкат</div>
+<div><span class="key-badge">SPACE</span> Прыжок</div>
+<div><span class="key-badge">S</span> Подкат</div>
+<div><span class="key-badge">E</span> Действие (щиток / портал)</div>
 </div>
 <button class="btn-restart" id="reset-btn">Рестарт [R]</button>
 </div>
@@ -157,7 +179,7 @@ h1{font-size:1.35rem;letter-spacing:2px}
 <script>
 const canvas=document.getElementById('gameCanvas'),ctx=canvas.getContext('2d');
 const modeHud=document.getElementById('mode-hud'),coinsDisplay=document.getElementById('coins-display'),bestDisplay=document.getElementById('best-display'),shopCoinsDisplay=document.getElementById('shop-coins'),magnetHud=document.getElementById('magnet-hud'),magnetTimeEl=document.getElementById('magnet-time'),jetpackHud=document.getElementById('jetpack-hud'),jetpackTimeEl=document.getElementById('jetpack-time');
-const menuScreen=document.getElementById('menu-screen'),levelsScreen=document.getElementById('levels-screen'),shopScreen=document.getElementById('shop-screen'),endScreen=document.getElementById('end-screen'),endTitle=document.getElementById('end-title'),endDesc=document.getElementById('end-desc'),btnEndPrimary=document.getElementById('btn-end-primary'),soundBtn=document.getElementById('sound-btn');
+const menuScreen=document.getElementById('menu-screen'),levelsScreen=document.getElementById('levels-screen'),shopScreen=document.getElementById('shop-screen'),electricScreen=document.getElementById('electric-screen'),endScreen=document.getElementById('end-screen'),endTitle=document.getElementById('end-title'),endDesc=document.getElementById('end-desc'),btnEndPrimary=document.getElementById('btn-end-primary'),soundBtn=document.getElementById('sound-btn');
 
 let audioCtx=null,soundEnabled=true,musicStep=0,lastNoteTime=0;
 const BASS_NOTES=[65.41,65.41,77.78,77.78,87.31,87.31,58.27,73.42];
@@ -361,6 +383,7 @@ function drawCharacter(c,x,y,w,h,skin,accId,facing,sliding,now,flyingJet=false){
 }
 let gameMode='menu',currentLevelIndex=0,gameRunning=false,runCoins=0,maxDistance=0,cameraX=0,cameraY=0,particles=[],trail=[];
 let platforms=[],movingPlats=[],fallingPlats=[],hazards=[],coins=[],bouncePads=[],boostPads=[],portals=[],magnets=[],jetpacks=[],goal=null,boss=null,levelTheme='#00f3ff',generatedUntilX=0,lastPlatformY=380;
+let hubPanels=[],hubPortals=[],activePanel=null,wireState=null;
 const keys={left:false,right:false,up:false,down:false};
 
 const player={
@@ -533,10 +556,16 @@ function generateEndlessChunk(){
     lastPlatformY=state.curY;
 }
 
-function hideAll(){menuScreen.classList.add('hidden');levelsScreen.classList.add('hidden');shopScreen.classList.add('hidden');endScreen.classList.add('hidden');}
+function hideAll(){
+    menuScreen.classList.add('hidden');
+    levelsScreen.classList.add('hidden');
+    shopScreen.classList.add('hidden');
+    electricScreen.classList.add('hidden');
+    endScreen.classList.add('hidden');
+}
 
 function resetPlayer(){
-    player.x=100;player.y=300;player.vx=0;player.vy=0;player.h=player.normalH;
+    player.x=140;player.y=320;player.vx=0;player.vy=0;player.h=player.normalH;
     player.isSliding=false;player.slideTimer=0;player.jumpsLeft=2;player.facing=1;
     player.wallDir=0;player.magnetTimer=0;player.jetpackTimer=0;player.tpCooldown=0;
     keys.left=keys.right=keys.up=keys.down=false;
@@ -544,8 +573,41 @@ function resetPlayer(){
     magnetHud.classList.add('hidden');jetpackHud.classList.add('hidden');
 }
 
+function startHub(){
+    initAudio();gameMode='hub';levelTheme='#00ff66';boss=null;goal=null;
+    movingPlats=[];fallingPlats=[];hazards=[];coins=[];boostPads=[];portals=[];magnets=[];jetpacks=[];
+    platforms=[
+        {x:0,y:400,w:2400,h:400},
+        {x:0,y:0,w:24,h:420},
+        {x:2376,y:0,w:24,h:420},
+        {x:280,y:285,w:220,h:20},
+        {x:620,y:215,w:240,h:20},
+        {x:980,y:285,w:220,h:20},
+        {x:1350,y:220,w:260,h:20}
+    ];
+    bouncePads=[
+        {x:540,y:390,w:46,h:10},
+        {x:1260,y:390,w:46,h:10}
+    ];
+    hubPanels=[
+        {id:1,x:360,y:346,w:36,h:54,broken:true,cooldown:0},
+        {id:2,x:720,y:161,w:36,h:54,broken:true,cooldown:0},
+        {id:3,x:1080,y:231,w:36,h:54,broken:true,cooldown:0},
+        {id:4,x:1460,y:166,w:36,h:54,broken:true,cooldown:0}
+    ];
+    hubPortals=[
+        {x:1760,y:310,w:54,h:90,lvl:1,label:'ГОНКА: УР. 1',color:'#00f3ff'},
+        {x:1910,y:310,w:54,h:90,lvl:2,label:'ГОНКА: УР. 2',color:'#b537f2'},
+        {x:2060,y:310,w:54,h:90,lvl:3,label:'ГОНКА: УР. 3',color:'#ff007f'},
+        {x:2210,y:310,w:54,h:90,lvl:0,label:'СЛУЧАЙНЫЙ УР.',color:'#ffd700'}
+    ];
+    resetPlayer();hideAll();
+    modeHud.innerHTML=`РЕЖИМ: <span>ОБЩИЙ ХАБ</span>`;
+    gameRunning=true;
+}
+
 function startLevel(lvl){
-    initAudio();gameMode='level';currentLevelIndex=lvl;
+    initAudio();gameMode='level';currentLevelIndex=lvl;hubPanels=[];hubPortals=[];
     const d=buildLevelData(lvl);
     platforms=d.platforms;movingPlats=d.movingPlats;fallingPlats=d.fallingPlats;hazards=d.hazards;coins=d.coins;
     bouncePads=d.bouncePads;boostPads=d.boostPads;portals=d.portals;magnets=d.magnets;jetpacks=d.jetpacks;
@@ -554,17 +616,121 @@ function startLevel(lvl){
 }
 
 function startEndless(){
-    initAudio();gameMode='endless';levelTheme='#00f3ff';boss=null;
+    initAudio();gameMode='endless';levelTheme='#00f3ff';boss=null;hubPanels=[];hubPortals=[];
     platforms=[{x:0,y:380,w:560,h:600}];movingPlats=[];fallingPlats=[];hazards=[];coins=[{x:260,y:340,taken:false}];
     bouncePads=[];boostPads=[];portals=[];magnets=[];jetpacks=[];goal=null;generatedUntilX=560;lastPlatformY=380;
     resetPlayer();while(generatedUntilX<2400)generateEndlessChunk();
     hideAll();modeHud.innerHTML=`ДИСТАНЦИЯ: <span id="live-dist">0 м</span>`;gameRunning=true;
 }
 
-function restartMode(){if(gameMode==='level')startLevel(currentLevelIndex);else if(gameMode==='endless')startEndless();}
+function restartMode(){
+    if(gameMode==='hub')startHub();
+    else if(gameMode==='level')startLevel(currentLevelIndex);
+    else if(gameMode==='endless')startEndless();
+}
+
+// Мини-игра "Электрик"
+const wireCanvas=document.getElementById('wireCanvas'),wctx=wireCanvas.getContext('2d');
+function openElectricGame(panel){
+    activePanel=panel;
+    gameRunning=false;
+    keys.left=keys.right=keys.up=keys.down=false;
+    document.getElementById('panel-num').textContent=panel.id;
+    const colors=['#00f3ff','#ff007f','#00ff66','#ffd700'];
+    const rightColors=[...colors].sort(()=>Math.random()-0.5);
+    wireState={
+        left:colors.map((c,i)=>({color:c,x:45,y:32+i*48,connected:false})),
+        right:rightColors.map((c,i)=>({color:c,x:335,y:32+i*48,connected:false})),
+        selectedLeft:null
+    };
+    drawWireGame();
+    electricScreen.classList.remove('hidden');
+}
+
+function drawWireGame(){
+    if(!wireState)return;
+    wctx.fillStyle='#05060b';wctx.fillRect(0,0,wireCanvas.width,wireCanvas.height);
+    for(let l of wireState.left){
+        if(l.connected){
+            const r=wireState.right.find(item=>item.color===l.color);
+            wctx.strokeStyle=l.color;wctx.lineWidth=6;wctx.shadowBlur=12;wctx.shadowColor=l.color;
+            wctx.beginPath();wctx.moveTo(l.x,l.y);wctx.lineTo(r.x,r.y);wctx.stroke();wctx.shadowBlur=0;
+        }
+    }
+    wireState.left.forEach((node,idx)=>{
+        wctx.fillStyle=node.color;wctx.shadowBlur=10;wctx.shadowColor=node.color;
+        wctx.beginPath();wctx.arc(node.x,node.y,wireState.selectedLeft===idx?14:11,0,Math.PI*2);wctx.fill();
+        if(wireState.selectedLeft===idx){wctx.strokeStyle='#fff';wctx.lineWidth=2.5;wctx.stroke();}
+        wctx.shadowBlur=0;
+    });
+    wireState.right.forEach(node=>{
+        wctx.fillStyle=node.color;wctx.shadowBlur=10;wctx.shadowColor=node.color;
+        wctx.beginPath();wctx.arc(node.x,node.y,11,0,Math.PI*2);wctx.fill();wctx.shadowBlur=0;
+    });
+}
+
+wireCanvas.addEventListener('pointerdown',e=>{
+    if(!wireState)return;
+    const rect=wireCanvas.getBoundingClientRect();
+    const mx=(e.clientX-rect.left)*(wireCanvas.width/rect.width);
+    const my=(e.clientY-rect.top)*(wireCanvas.height/rect.height);
+
+    wireState.left.forEach((node,idx)=>{
+        if(!node.connected&&Math.hypot(mx-node.x,my-node.y)<24){
+            wireState.selectedLeft=idx;SFX.jump();drawWireGame();
+        }
+    });
+    if(wireState.selectedLeft!==null){
+        const lNode=wireState.left[wireState.selectedLeft];
+        wireState.right.forEach(rNode=>{
+            if(!rNode.connected&&Math.hypot(mx-rNode.x,my-rNode.y)<24){
+                if(rNode.color===lNode.color){
+                    lNode.connected=true;rNode.connected=true;wireState.selectedLeft=null;
+                    SFX.coin();drawWireGame();
+                    if(wireState.left.every(n=>n.connected)){
+                        setTimeout(()=>{
+                            activePanel.broken=false;
+                            activePanel.cooldown=900;
+                            saveData.coins+=25;
+                            saveProgress();
+                            SFX.win();
+                            spawnParticles(activePanel.x+18,activePanel.y+27,'#ffd700',30);
+                            electricScreen.classList.add('hidden');
+                            activePanel=null;wireState=null;gameRunning=true;
+                        },220);
+                    }
+                }else{
+                    SFX.die();wireState.selectedLeft=null;drawWireGame();
+                }
+            }
+        });
+    }
+});
+
+document.getElementById('btn-close-electric').onclick=()=>{
+    electricScreen.classList.add('hidden');activePanel=null;wireState=null;gameRunning=true;
+};
+
+function interactHub(){
+    if(gameMode!=='hub'||!gameRunning)return;
+    for(let pan of hubPanels){
+        if(pan.broken&&Math.abs((player.x+player.w/2)-(pan.x+pan.w/2))<52&&Math.abs((player.y+player.h/2)-(pan.y+pan.h/2))<65){
+            openElectricGame(pan);return;
+        }
+    }
+    for(let por of hubPortals){
+        if(checkAABB(player,por)){
+            SFX.tp();
+            const targetLvl=por.lvl===0?(1+Math.floor(Math.random()*20)):por.lvl;
+            startLevel(targetLvl);return;
+        }
+    }
+}
 
 function handleDeath(){
-    if(!gameRunning)return;gameRunning=false;SFX.die();
+    if(!gameRunning)return;
+    if(gameMode==='hub'){player.x=140;player.y=320;player.vx=0;player.vy=0;return;}
+    gameRunning=false;SFX.die();
     spawnParticles(player.x+player.w/2,player.y+player.h/2,getSkin().glow,35);
     saveData.coins+=runCoins;
     let title='ТЫ ПОГИБ',desc=`Собрано монет: +${runCoins} 🪙`;
@@ -684,8 +850,9 @@ function jump(){
 
 window.addEventListener('keydown',e=>{
     if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
-    if(e.code==='KeyR'&&(gameMode==='level'||gameMode==='endless')){restartMode();return;}
+    if(e.code==='KeyR'&&(gameMode==='level'||gameMode==='endless'||gameMode==='hub')){restartMode();return;}
     if(!gameRunning)return;
+    if(e.code==='KeyE')interactHub();
     if(e.code==='KeyA'||e.code==='ArrowLeft')keys.left=true;
     if(e.code==='KeyD'||e.code==='ArrowRight')keys.right=true;
     if((e.code==='KeyW'||e.code==='ArrowUp'||e.code==='Space')&&!keys.up){keys.up=true;jump();}
@@ -709,6 +876,7 @@ bindTouch('btn-left',()=>keys.left=true,()=>keys.left=false);
 bindTouch('btn-right',()=>keys.right=true,()=>keys.right=false);
 bindTouch('btn-jump',()=>jump(),null);
 bindTouch('btn-slide',()=>{keys.down=true;startSlide();},()=>keys.down=false);
+bindTouch('btn-use',()=>interactHub(),null);
 
 function update(now){
     updateSynth(now);
@@ -717,6 +885,15 @@ function update(now){
         if(p.life<=0)particles.splice(i,1);
     }
     if(!gameRunning)return;
+
+    if(gameMode==='hub'){
+        for(let pan of hubPanels){
+            if(!pan.broken&&pan.cooldown>0){
+                pan.cooldown--;
+                if(pan.cooldown<=0)pan.broken=true;
+            }
+        }
+    }
 
     if(player.magnetTimer>0){
         player.magnetTimer--;magnetTimeEl.textContent=Math.ceil(player.magnetTimer/60);
@@ -889,6 +1066,7 @@ function update(now){
 
     const targetCamX=player.x-canvas.width*0.32;
     cameraX+=(targetCamX-cameraX)*0.12;if(cameraX<0)cameraX=0;
+    if(gameMode==='hub'&&cameraX>2400-canvas.width)cameraX=2400-canvas.width;
     const targetCamY=player.y-canvas.height*0.58;
     cameraY+=(targetCamY-cameraY)*0.12;
     if(cameraY>460)cameraY=460;
@@ -924,6 +1102,39 @@ function draw(now){
         ctx.shadowBlur=12;ctx.shadowColor='#ff6b00';ctx.strokeStyle='#ff6b00';ctx.lineWidth=2;
         ctx.strokeRect(fp.x,fp.y,fp.w,fp.h);ctx.shadowBlur=0;
     }
+
+    if(gameMode==='hub'){
+        ctx.font='bold 14px sans-serif';ctx.textAlign='center';
+        ctx.fillStyle='#00ff66';ctx.fillText('⚡ ЗОНА ЭЛЕКТРИКА (ЧИНИ ЩИТКИ)',780,100);
+        ctx.fillStyle='#00f3ff';ctx.fillText('🏁 ПОРТАЛЫ ГОНОК НА УРОВНИ →',1980,240);
+
+        for(let pan of hubPanels){
+            ctx.fillStyle='#111827';ctx.fillRect(pan.x,pan.y,pan.w,pan.h);
+            ctx.shadowBlur=14;ctx.shadowColor=pan.broken?'#facc15':'#00ff66';
+            ctx.strokeStyle=pan.broken?'#facc15':'#00ff66';ctx.lineWidth=2.5;
+            ctx.strokeRect(pan.x,pan.y,pan.w,pan.h);ctx.shadowBlur=0;
+            ctx.fillStyle=pan.broken?'#facc15':'#00ff66';
+            ctx.font='bold 16px sans-serif';
+            ctx.fillText(pan.broken?'⚡':'✔',pan.x+pan.w/2,pan.y+33);
+
+            if(pan.broken&&Math.abs((player.x+player.w/2)-(pan.x+pan.w/2))<52&&Math.abs((player.y+player.h/2)-(pan.y+pan.h/2))<65){
+                ctx.fillStyle='#ffd700';ctx.font='bold 12px sans-serif';
+                ctx.fillText('[E] ЧИНИТЬ (+25 🪙)',pan.x+pan.w/2,pan.y-12);
+            }
+        }
+        for(let por of hubPortals){
+            ctx.shadowBlur=18;ctx.shadowColor=por.color;ctx.strokeStyle=por.color;ctx.lineWidth=3;
+            ctx.strokeRect(por.x,por.y,por.w,por.h);
+            ctx.fillStyle=por.color+'28';ctx.fillRect(por.x,por.y,por.w,por.h);ctx.shadowBlur=0;
+            ctx.fillStyle='#fff';ctx.font='bold 11px sans-serif';
+            ctx.fillText(por.label,por.x+por.w/2,por.y-10);
+            if(checkAABB(player,por)){
+                ctx.fillStyle=por.color;ctx.fillText('[E] ВОЙТИ В ГОНКУ',por.x+por.w/2,por.y-25);
+            }
+        }
+        ctx.textAlign='left';
+    }
+
     for(let bp of bouncePads){
         ctx.shadowBlur=16;ctx.shadowColor='#00ff66';ctx.fillStyle='#00ff66';ctx.fillRect(bp.x,bp.y,bp.w,bp.h);
         ctx.fillStyle='#fff';ctx.fillRect(bp.x+4,bp.y+2,bp.w-8,3);ctx.shadowBlur=0;
@@ -1001,11 +1212,13 @@ function draw(now){
 function loop(now){update(now);draw(now);requestAnimationFrame(loop);}
 
 document.getElementById('open-menu-btn').onclick=openMenu;
+document.getElementById('btn-start-hub').onclick=startHub;
 document.getElementById('btn-goto-levels').onclick=openLevels;
 document.getElementById('btn-start-endless').onclick=startEndless;
 document.getElementById('btn-goto-shop').onclick=openShop;
 document.getElementById('btn-back-from-levels').onclick=openMenu;
 document.getElementById('btn-back-from-shop').onclick=openMenu;
+document.getElementById('btn-end-hub').onclick=startHub;
 document.getElementById('btn-end-menu').onclick=openMenu;
 document.getElementById('reset-btn').onclick=restartMode;
 document.getElementById('tab-skins').onclick=()=>{shopTab='skins';renderShop();};
@@ -1015,5 +1228,3 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
 </script>
 </body>
 </html>
-
-
