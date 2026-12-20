@@ -184,7 +184,7 @@ h1{font-size:1.35rem;letter-spacing:2px}
 </div>
 </div>
 <script>
-const DB_URL='https://firebaseio.com';
+const DB_URL='https://'+'neon-parkyr-default-rtdb'+'.firebaseio.com';
 const myPlayerId='p_'+Math.random().toString(36).slice(2,10);
 let remotePlayers={};
 
@@ -254,7 +254,6 @@ nickInput.onchange=()=>{
 };
 function saveProgress(){localStorage.setItem(SAVE_KEY,JSON.stringify(saveData));updateTopHUD();}
 saveProgress();
-
 const SKINS=[
     {id:'cyan',name:'Кибер-старт',price:0,body:'#ffffff',glow:'#00f3ff',visor:'#ff007f',trail:'0,243,255',pat:'none'},
     {id:'pink',name:'Неон-панк',price:35,body:'#ffe6f2',glow:'#ff007f',visor:'#00f3ff',trail:'255,0,127',pat:'stripe'},
@@ -398,6 +397,7 @@ function drawCharacter(c,x,y,w,h,skin,accId,facing,sliding,now,flyingJet=false){
     }
     c.restore();
 }
+
 let gameMode='menu',currentLevelIndex=0,gameRunning=false,runCoins=0,maxDistance=0,cameraX=0,cameraY=0,particles=[],trail=[];
 let platforms=[],movingPlats=[],fallingPlats=[],hazards=[],coins=[],bouncePads=[],boostPads=[],portals=[],magnets=[],jetpacks=[],goal=null,boss=null,levelTheme='#00f3ff',generatedUntilX=0,lastPlatformY=380;
 let hubPanels=[],hubPortals=[],activePanel=null,wireState=null;
@@ -511,7 +511,6 @@ function addMixedSection(state,difficulty,rand){
     state.curX=curX;
     state.curY=curY;
 }
-
 function buildLevelData(lvl){
     let seed=lvl*9973+1337;
     const seededRand=()=>{seed=(seed*1664525+1013904223)%4294967296;return seed/4294967296;};
@@ -589,6 +588,7 @@ function resetPlayer(){
     cameraX=0;cameraY=0;particles=[];trail=[];runCoins=0;maxDistance=0;
     magnetHud.classList.add('hidden');jetpackHud.classList.add('hidden');
 }
+
 function startHub(){
     initAudio();gameMode='hub';levelTheme='#00ff66';boss=null;goal=null;
     movingPlats=[];fallingPlats=[];hazards=[];coins=[];boostPads=[];portals=[];magnets=[];jetpacks=[];
@@ -619,7 +619,7 @@ function startHub(){
     ];
     resetPlayer();hideAll();
     modeHud.innerHTML=`РЕЖИМ: <span>ОБЩИЙ ХАБ</span>`;
-    gameRunning=true;
+    gameRunning=true;syncOnlineNow();
 }
 
 function startLevel(lvl){
@@ -628,7 +628,7 @@ function startLevel(lvl){
     platforms=d.platforms;movingPlats=d.movingPlats;fallingPlats=d.fallingPlats;hazards=d.hazards;coins=d.coins;
     bouncePads=d.bouncePads;boostPads=d.boostPads;portals=d.portals;magnets=d.magnets;jetpacks=d.jetpacks;
     goal=d.goal;boss=d.boss;levelTheme=d.theme;
-    resetPlayer();hideAll();modeHud.innerHTML=`УРОВЕНЬ: <span>${lvl} / 20</span>`;gameRunning=true;
+    resetPlayer();hideAll();modeHud.innerHTML=`УРОВЕНЬ: <span>${lvl} / 20</span>`;gameRunning=true;syncOnlineNow();
 }
 
 function startEndless(){
@@ -893,7 +893,6 @@ bindTouch('btn-jump',()=>jump(),null);
 bindTouch('btn-slide',()=>{keys.down=true;startSlide();},()=>keys.down=false);
 bindTouch('btn-use',()=>interactHub(),null);
 
-// Синхронизация онлайна через Firebase REST API
 function getRoomKey(){
     if(gameMode==='hub')return 'hub';
     if(gameMode==='level')return 'lvl_'+currentLevelIndex;
@@ -904,7 +903,7 @@ function syncPanelToServer(panelId,untilTs){
         method:'PUT',body:JSON.stringify({until:untilTs})
     }).catch(()=>{});
 }
-setInterval(()=>{
+function syncOnlineNow(){
     const room=getRoomKey();
     const myData={
         name:saveData.nickname||'Игрок',
@@ -930,7 +929,7 @@ setInterval(()=>{
         const fresh={};
         for(let id in data){
             const p=data[id];
-            if(!p||nowTs-p.ts>6000)continue;
+            if(!p||nowTs-p.ts>60000)continue;
             activeTotal++;
             if(id!==myPlayerId&&p.room===room&&room!=='menu'){
                 const prev=remotePlayers[id];
@@ -958,7 +957,8 @@ setInterval(()=>{
             }
         }).catch(()=>{});
     }
-},160);
+}
+setInterval(syncOnlineNow,160);
 
 window.addEventListener('beforeunload',()=>{
     navigator.sendBeacon&&fetch(`${DB_URL}/players/${myPlayerId}.json`,{method:'DELETE',keepalive:true});
@@ -1281,7 +1281,6 @@ function draw(now){
         ctx.strokeRect(goal.x,goal.y,goal.w,goal.h);ctx.fillStyle='rgba(0,255,102,0.25)';ctx.fillRect(goal.x,goal.y,goal.w,goal.h);ctx.shadowBlur=0;
     }
 
-    // Отрисовка других игроков (онлайн)
     ctx.textAlign='center';
     for(let id in remotePlayers){
         const rp=remotePlayers[id];
@@ -1337,3 +1336,4 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
 </script>
 </body>
 </html>
+
