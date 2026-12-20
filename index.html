@@ -240,15 +240,18 @@ h1{font-size:1.35rem;letter-spacing:2px}
 <h3>🛡️ АДМИН-ПАНЕЛЬ СЕРВЕРА</h3>
 <div class="admin-gift-panel">
 <div class="admin-add-row">
-<input type="text" id="gift-target-input" class="nick-input" placeholder="Кому выдать (ник или жми ВЫБРАТЬ ниже)">
+<input type="text" id="gift-target-input" class="nick-input" placeholder="Кому выдать / забрать (ник или жми ВЫБРАТЬ)">
 <input type="number" id="gift-coins-input" class="nick-input" style="max-width:95px" value="1000" min="1">
 <button class="btn-gift" id="btn-give-coins">+ МОНЕТЫ</button>
+<button class="btn-ban" id="btn-take-coins">- МОНЕТЫ</button>
 </div>
 <div class="admin-add-row">
 <select id="gift-skin-select" class="admin-select"></select>
-<button class="btn-gift" id="btn-give-skin">СКИН</button>
+<button class="btn-gift" id="btn-give-skin">+ СКИН</button>
+<button class="btn-ban" id="btn-take-skin">- СКИН</button>
 <select id="gift-acc-select" class="admin-select"></select>
-<button class="btn-gift" id="btn-give-acc">АКС</button>
+<button class="btn-gift" id="btn-give-acc">+ АКС</button>
+<button class="btn-ban" id="btn-take-acc">- АКС</button>
 </div>
 <div class="admin-add-row">
 <button class="btn-cheat" id="btn-give-infjump">+ БЕСК. ПРЫЖКИ</button>
@@ -1153,7 +1156,7 @@ async function sendAdminGift(targetNick,giftPayload,msgText){
     const st=document.getElementById('admin-status-msg');
     const clean=targetNick.trim();
     if(!clean||clean===ADMIN_SECRET){st.style.color='#ef4444';st.textContent='Впиши корректный ник или нажми ВЫБРАТЬ!';return;}
-    st.style.color='#ffd700';st.textContent='Отправка...';
+    st.style.color='#ffd700';st.textContent='Выполнение...';
     try{
         const sKey=toSafeKey(clean);
         await fetch(`${DB_URL}/gifts/${sKey}.json`,{
@@ -1163,14 +1166,21 @@ async function sendAdminGift(targetNick,giftPayload,msgText){
         const acc=await fetch(`${DB_URL}/accounts/${sKey}.json`).then(r=>r.json());
         if(acc){
             if(giftPayload.type==='coins')acc.coins=(acc.coins||0)+giftPayload.amount;
+            else if(giftPayload.type==='takeCoins')acc.coins=Math.max(0,(acc.coins||0)-giftPayload.amount);
             else if(giftPayload.type==='skin'){
                 acc.ownedSkins=acc.ownedSkins||['cyan'];
                 if(!acc.ownedSkins.includes(giftPayload.id))acc.ownedSkins.push(giftPayload.id);
                 acc.equippedSkin=giftPayload.id;
+            }else if(giftPayload.type==='takeSkin'&&giftPayload.id!=='cyan'){
+                acc.ownedSkins=(acc.ownedSkins||['cyan']).filter(x=>x!==giftPayload.id);
+                if(acc.equippedSkin===giftPayload.id)acc.equippedSkin='cyan';
             }else if(giftPayload.type==='acc'){
                 acc.ownedAccs=acc.ownedAccs||['none'];
                 if(!acc.ownedAccs.includes(giftPayload.id))acc.ownedAccs.push(giftPayload.id);
                 acc.equippedAcc=giftPayload.id;
+            }else if(giftPayload.type==='takeAcc'&&giftPayload.id!=='none'){
+                acc.ownedAccs=(acc.ownedAccs||['none']).filter(x=>x!==giftPayload.id);
+                if(acc.equippedAcc===giftPayload.id)acc.equippedAcc='none';
             }
             await fetch(`${DB_URL}/accounts/${sKey}.json`,{method:'PUT',body:JSON.stringify(acc)});
         }
@@ -1187,17 +1197,35 @@ document.getElementById('btn-give-coins').onclick=()=>{
     if(!amount||amount<=0)return;
     sendAdminGift(target,{type:'coins',amount:amount},`Выдано +${amount} 🪙 игроку ${target}`);
 };
+document.getElementById('btn-take-coins').onclick=()=>{
+    const target=document.getElementById('gift-target-input').value;
+    const amount=parseInt(document.getElementById('gift-coins-input').value,10);
+    if(!amount||amount<=0)return;
+    sendAdminGift(target,{type:'takeCoins',amount:amount},`Забрано -${amount} 🪙 у игрока ${target}`);
+};
 document.getElementById('btn-give-skin').onclick=()=>{
     const target=document.getElementById('gift-target-input').value;
     const skinId=document.getElementById('gift-skin-select').value;
     const skinObj=SKINS.find(s=>s.id===skinId);
     sendAdminGift(target,{type:'skin',id:skinId},`Выдан скин «${skinObj?skinObj.name:skinId}» игроку ${target}`);
 };
+document.getElementById('btn-take-skin').onclick=()=>{
+    const target=document.getElementById('gift-target-input').value;
+    const skinId=document.getElementById('gift-skin-select').value;
+    const skinObj=SKINS.find(s=>s.id===skinId);
+    sendAdminGift(target,{type:'takeSkin',id:skinId},`Забран скин «${skinObj?skinObj.name:skinId}» у игрока ${target}`);
+};
 document.getElementById('btn-give-acc').onclick=()=>{
     const target=document.getElementById('gift-target-input').value;
     const accId=document.getElementById('gift-acc-select').value;
     const accObj=ACCS.find(a=>a.id===accId);
     sendAdminGift(target,{type:'acc',id:accId},`Выдан акс «${accObj?accObj.name:accId}» игроку ${target}`);
+};
+document.getElementById('btn-take-acc').onclick=()=>{
+    const target=document.getElementById('gift-target-input').value;
+    const accId=document.getElementById('gift-acc-select').value;
+    const accObj=ACCS.find(a=>a.id===accId);
+    sendAdminGift(target,{type:'takeAcc',id:accId},`Забран акс «${accObj?accObj.name:accId}» у игрока ${target}`);
 };
 document.getElementById('btn-give-infjump').onclick=()=>{
     const target=document.getElementById('gift-target-input').value;
@@ -1451,7 +1479,7 @@ document.getElementById('btn-close-electric').onclick=()=>{
     electricScreen.classList.add('hidden');activePanel=null;wireState=null;gameRunning=true;
 };
 
-// Действия в 4 комнатах Хаба: Порталы комнат + Электрик + Грузчик + Майнер + Сундук + Порталы гонок (1-50)
+// Действия в 4 комнатах Хаба
 function interactHub(){
     if(gameMode!=='hub'||!gameRunning||spectateTargetId)return;
     for(let rp of hubRoomPortals){
@@ -1556,6 +1584,7 @@ function openLevels(){
     }
     levelsScreen.classList.remove('hidden');
 }
+
 let shopTab='skins';
 function renderShop(){
     updateTopHUD();
@@ -1678,7 +1707,6 @@ bindTouch('btn-right',()=>keys.right=true,()=>keys.right=false);
 bindTouch('btn-jump',()=>{keys.up=true;jump();},()=>keys.up=false);
 bindTouch('btn-slide',()=>{keys.down=true;startSlide();},()=>keys.down=false);
 bindTouch('btn-use',()=>interactHub(),null);
-
 function getRoomKey(){
     if(spectateTargetId)return 'spec';
     if(gameMode==='hub')return 'hub_'+hubRoom;
@@ -1822,8 +1850,11 @@ async function syncOnlineLoop(){
                         const g=giftsData[gId];
                         if(!g)continue;
                         if(g.type==='coins'&&g.amount>0){saveData.coins+=g.amount;changed=true;}
+                        else if(g.type==='takeCoins'&&g.amount>0){saveData.coins=Math.max(0,saveData.coins-g.amount);changed=true;}
                         else if(g.type==='skin'&&g.id&&!saveData.ownedSkins.includes(g.id)){saveData.ownedSkins.push(g.id);saveData.equippedSkin=g.id;changed=true;}
+                        else if(g.type==='takeSkin'&&g.id&&g.id!=='cyan'){saveData.ownedSkins=saveData.ownedSkins.filter(x=>x!==g.id);if(saveData.equippedSkin===g.id)saveData.equippedSkin='cyan';changed=true;}
                         else if(g.type==='acc'&&g.id&&!saveData.ownedAccs.includes(g.id)){saveData.ownedAccs.push(g.id);saveData.equippedAcc=g.id;changed=true;}
+                        else if(g.type==='takeAcc'&&g.id&&g.id!=='none'){saveData.ownedAccs=saveData.ownedAccs.filter(x=>x!==g.id);if(saveData.equippedAcc===g.id)saveData.equippedAcc='none';changed=true;}
                         else if(g.type==='cheat'&&g.cheat){activeCheats[g.cheat]=Boolean(g.val);updateCheatsHUD();}
                         else if(g.type==='clearCheats'){activeCheats={infJump:false,fly:false,noclip:false};updateCheatsHUD();}
                     }
@@ -1900,7 +1931,6 @@ function update(now){
                 if(node.cd<=0)node.ready=true;
             }
         }
-        // Сбор кристаллов в Зале 1 (задание +60 монет за все 6)
         if(hubRoom===1&&hubCrystals.length>0){
             for(let cr of hubCrystals){
                 if(!cr.taken&&checkAABB(player,{x:cr.x-14,y:cr.y-14,w:28,h:28})){
