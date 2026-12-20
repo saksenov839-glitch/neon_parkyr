@@ -376,14 +376,14 @@ function spawnSkyCoinTrail(startX,baseY){
 }
 
 function addMixedSection(state,difficulty,rand){
-    const p=state.p,mp=state.mp,fp=state.fp,h=state.h,c=state.c,b=state.b,bo=state.bo,po=state.po,m=state.m,jp=state.jp;
+    const p=state.p,fp=state.fp,h=state.h,c=state.c,b=state.b,bo=state.bo,po=state.po,m=state.m,jp=state.jp;
     const gap=Math.floor(100+difficulty*35+rand()*(75+difficulty*40));
     let curX=state.curX+gap;
     let curY=Math.max(130,Math.min(405,state.curY+(rand()-0.5)*150));
 
     if(rand()<0.4)c.push({x:curX-Math.floor(gap/2),y:curY-48,taken:false});
 
-    const types=['slide','moving','booster','teleport','bounce_tower','vertical_pit','wall_laser','jetpack_zone'];
+    const types=['slide','disappearing','disappearing_bridge','booster','teleport','bounce_tower','vertical_pit','wall_laser','jetpack_zone'];
     const pick=types[Math.floor(rand()*types.length)];
 
     if(pick==='slide'){
@@ -396,21 +396,23 @@ function addMixedSection(state,difficulty,rand){
             h.push({x:bx+bw+75,y:curY-16,w:40,h:16,blink:rand()<0.6,phase:rand()*5});
         }
         curX+=w;
-    }else if(pick==='moving'){
-        const count=2;
+    }else if(pick==='disappearing'){
+        const count=2+Math.floor(rand()*2);
         for(let k=0;k<count;k++){
-            if(rand()<0.5){
-                fp.push({x:curX,y:curY,w:125,h:22,state:'idle',timer:0});
-            }else{
-                mp.push({
-                    x:curX,y:curY,sx:curX,sy:curY,w:125,h:22,
-                    dx:rand()<0.6?60:0,dy:rand()<0.6?40:0,
-                    spd:0.0018+difficulty*0.0008,phase:rand()*6
-                });
-            }
-            if(k===0)c.push({x:curX+55,y:curY-45,taken:false});
-            curX+=210;
+            fp.push({x:curX,y:curY,w:125,h:22,state:'idle',timer:0});
+            if(k%2===0)c.push({x:curX+55,y:curY-45,taken:false});
+            curX+=205;
         }
+    }else if(pick==='disappearing_bridge'){
+        p.push({x:curX,y:curY,w:160,h:600});
+        curX+=210;
+        fp.push({x:curX,y:curY-15,w:120,h:22,state:'idle',timer:0});
+        c.push({x:curX+52,y:curY-58,taken:false});
+        curX+=195;
+        fp.push({x:curX,y:curY,w:120,h:22,state:'idle',timer:0});
+        curX+=190;
+        p.push({x:curX,y:curY,w:180,h:600});
+        curX+=180;
     }else if(pick==='booster'){
         const w1=220;p.push({x:curX,y:curY,w:w1,h:600});
         bo.push({x:curX+140,y:curY-8,w:58,h:8});
@@ -1013,3 +1015,5 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
 </script>
 </body>
 </html>
+
+
