@@ -412,8 +412,19 @@ h1{font-size:1.35rem;letter-spacing:2px}
 </div>
 <div class="admin-add-row">
 <input type="text" id="admin-search-input" class="nick-input" placeholder="🔍 Поиск по онлайн-ID (например 1) или нику...">
-<input type="text" id="ban-manual-input" class="nick-input" placeholder="Ник для бана (Ivan👻👾)">
-<button class="btn-ban" id="btn-manual-ban">БАН</button>
+<select id="ban-duration-select" class="admin-select" style="max-width:135px">
+<option value="3600000">На 1 час</option>
+<option value="86400000" selected>На 1 день</option>
+<option value="604800000">На 7 дней</option>
+<option value="2592000000">На 30 дней</option>
+<option value="31536000000">На 1 год</option>
+<option value="0">Никогда (навсегда)</option>
+</select>
+<input type="text" id="ban-reason-input" class="nick-input" placeholder="Причина бана (например: Читы / Оск)">
+</div>
+<div class="admin-add-row">
+<input type="text" id="ban-manual-input" class="nick-input" placeholder="Ник для ручного бана...">
+<button class="btn-ban" id="btn-manual-ban">БАН ПО НИКУ</button>
 </div>
 <div class="admin-list" id="admin-players-list">Загрузка списка игроков...</div>
 <button class="btn-back" id="btn-close-admin">Закрыть админку</button>
@@ -422,7 +433,11 @@ h1{font-size:1.35rem;letter-spacing:2px}
 <div id="ban-screen" class="screen hidden" style="z-index:50;background:rgba(15,0,5,.97)">
 <h2 style="color:#ef4444;text-shadow:0 0 20px #ef4444">🚫 ВЫ ЗАБАНЕНЫ</h2>
 <p>Аккаунт <strong id="banned-nick-label" style="color:#fca5a5">Игрок</strong> заблокирован администратором сервера.</p>
+<div id="ban-details-box" style="background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.5);border-radius:10px;padding:10px 14px;max-width:440px;width:94%;font-size:.8rem;line-height:1.45;text-align:left;margin-bottom:10px;color:#f8fafc"></div>
+<p style="font-size:.78rem;color:#cbd5e1;max-width:440px">Для обжалования (если вы думаете, что бан был выдан некорректно) пишите в ТГ: <a href="https://t.me" target="_blank" id="ban-tg-link" style="color:#38bdf8;text-decoration:underline;font-weight:800">@dlboq</a>
+</p>
 <button class="btn-main" id="btn-ban-switch-acc" style="border-color:#ef4444">СМЕНИТЬ АККАУНТ</button>
+</div>
 </div>
 <div id="end-screen" class="screen hidden">
 <h2 id="end-title">УРОВЕНЬ ПРОЙДЕН!</h2>
@@ -727,7 +742,7 @@ async function performLogin(nickRaw,passRaw){
             fetch(`${DB_URL}/accounts/${sKey}.json`).then(r=>r.json()),
             fetch(`${DB_URL}/bans/${sKey}.json`).then(r=>r.json())
         ]);
-        if(banData){errEl.textContent='';triggerBanScreen(nick);return;}
+        if(banData&&triggerBanScreen(nick,banData)){errEl.textContent='';return;}
         if(accData){
             if(accData.password&&accData.password!==pass){errEl.style.color='#ef4444';errEl.textContent='Неверный пароль от этого аккаунта!';return;}
             saveData=Object.assign(defaultAccount(nick,pass),accData,{nickname:nick,password:pass});
@@ -1047,12 +1062,28 @@ function renderAdminFilteredList(){
         const btns=document.createElement('div');btns.style.display='flex';btns.style.gap='4px';
         if(item.isOnline&&item.pid!==myPlayerId){const sp=document.createElement('button');sp.className='btn-spec';sp.textContent='👁️ СЛЕДИТЬ';sp.onclick=()=>startSpectate(item);btns.appendChild(sp);}
         const sel=document.createElement('button');sel.className='btn-gift';sel.textContent='ВЫБРАТЬ';sel.onclick=()=>{document.getElementById('gift-target-input').value=item.name;};btns.appendChild(sel);
-        const ban=document.createElement('button');ban.className=item.banned?'btn-unban':'btn-ban';ban.textContent=item.banned?'РАЗБАН':'БАН';
-        ban.onclick=async()=>{if(item.banned)await fetch(`${DB_URL}/bans/${item.sKey}.json`,{method:'DELETE'});else await fetch(`${DB_URL}/bans/${item.sKey}.json`,{method:'PUT',body:JSON.stringify({name:item.name,ts:Date.now()})});openAdminPanel();};
+                const ban=document.createElement('button');ban.className=item.banned?'btn-unban':'btn-ban';ban.textContent=item.banned?'РАЗБАН':'БАН';
+        ban.onclick=async()=>{
+            if(item.banned){await fetch(`${DB_URL}/bans/${item.sKey}.json`,{method:'DELETE'});}
+            else{await issueBanToPlayer(item.name,item.sKey);}
+            openAdminPanel();
+        };
         btns.appendChild(ban);row.appendChild(btns);listEl.appendChild(row);
     });
 }
 document.getElementById('admin-search-input').oninput=renderAdminFilteredList;
+
+function formatExactDate(ts){
+    const d=new Date(ts),p=n=>String(n).padStart(2,'0');
+    return `${p(d.getDate())}.${p(d.getMonth()+1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+async function issueBanToPlayer(nick,sKey){
+    const durMs=parseInt(document.getElementById('ban-duration-select').value,10)||0;
+    const reason=(document.getElementById('ban-reason-input').value||'').trim()||'Нарушение правил сервера';
+    const nowTs=Date.now(),untilTs=durMs>0?(nowTs+durMs):0;
+    await fetch(`${DB_URL}/bans/${sKey}.json`,{method:'PUT',body:JSON.stringify({name:nick,ts:nowTs,until:untilTs,reason})});
+}
+
 async function openAdminPanel(){
     gameRunning=false;hideAll();initAdminGiftDropdowns();document.getElementById('admin-status-msg').textContent='';adminScreen.classList.remove('hidden');
     const listEl=document.getElementById('admin-players-list');listEl.innerHTML='Загрузка...';
@@ -1065,16 +1096,34 @@ async function openAdminPanel(){
         Object.values(hist||{}).forEach(h=>{if(h&&h.name&&h.name!==ADMIN_SECRET)allNames.add(h.name);});
         cachedAdminRows=[];
         allNames.forEach(name=>{
-            const sKey=toSafeKey(name),banned=Boolean((bans||{})[sKey]||(bans||{})[name]),onObj=onlineByName.get(name);
+            const sKey=toSafeKey(name),bObj=(bans||{})[sKey]||(bans||{})[name];
+            const banned=Boolean(bObj&&(!bObj.until||bObj.until>nowTs));
+            const onObj=onlineByName.get(name);
             let roomLabel='Меню';if(onObj){if(onObj.room&&onObj.room.startsWith('hub_'))roomLabel='Хаб '+onObj.room.replace('hub_','');else if(onObj.room&&onObj.room.startsWith('lvl_'))roomLabel='Ур.'+onObj.room.replace('lvl_','');}
             cachedAdminRows.push({name,sKey,banned,isOnline:Boolean(onObj),onlineId:onObj?(onObj.oid||1):null,pid:onObj?onObj.pid:null,room:onObj?onObj.room:'menu',roomLabel,x:onObj?onObj.x:undefined,y:onObj?onObj.y:undefined});
         });
         cachedAdminRows.sort((a,b)=>(b.isOnline?1:0)-(a.isOnline?1:0));renderAdminFilteredList();
     }catch(e){listEl.innerHTML='Ошибка загрузки';}
 }
-document.getElementById('btn-manual-ban').onclick=async()=>{const inp=document.getElementById('ban-manual-input'),t=inp.value.trim();if(!t||t===ADMIN_SECRET)return;await fetch(`${DB_URL}/bans/${toSafeKey(t)}.json`,{method:'PUT',body:JSON.stringify({name:t,ts:Date.now()})});inp.value='';openAdminPanel();};
+document.getElementById('btn-manual-ban').onclick=async()=>{const inp=document.getElementById('ban-manual-input'),t=inp.value.trim();if(!t||t===ADMIN_SECRET)return;await issueBanToPlayer(t,toSafeKey(t));inp.value='';openAdminPanel();};
 document.getElementById('btn-close-admin').onclick=()=>{if(isLoggedIn)openMenu();else{hideAll();authScreen.classList.remove('hidden');}};
-function triggerBanScreen(nick){isBanned=true;gameRunning=false;chatOverlay.classList.add('hidden');hideAll();document.getElementById('banned-nick-label').textContent=nick;banScreen.classList.remove('hidden');fetch(`${DB_URL}/players/${myPlayerId}.json`,{method:'DELETE'}).catch(()=>{});}
+
+function triggerBanScreen(nick,banInfo=null){
+    if(banInfo&&banInfo.until&&banInfo.until>0&&Date.now()>=banInfo.until){
+        fetch(`${DB_URL}/bans/${toSafeKey(nick)}.json`,{method:'DELETE'}).catch(()=>{});
+        return false;
+    }
+    isBanned=true;gameRunning=false;chatOverlay.classList.add('hidden');hideAll();
+    document.getElementById('banned-nick-label').textContent=nick;
+    const reason=(banInfo&&banInfo.reason)?banInfo.reason:'Нарушение правил сервера';
+    const startStr=(banInfo&&banInfo.ts)?formatExactDate(banInfo.ts):formatExactDate(Date.now());
+    const endStr=(banInfo&&banInfo.until&&banInfo.until>0)?formatExactDate(banInfo.until):'Никогда';
+    document.getElementById('ban-details-box').innerHTML=`<div>📌 <b>Причина:</b> ${reason.replace(/</g,'&lt;')}</div><div>🕒 <b>Дата выдачи:</b> ${startStr}</div><div>⏳ <b>Окончание бана:</b> ${endStr}</div>`;
+    banScreen.classList.remove('hidden');
+    fetch(`${DB_URL}/players/${myPlayerId}.json`,{method:'DELETE'}).catch(()=>{});
+    return true;
+}
+
 const wireCanvas=document.getElementById('wireCanvas'),wctx=wireCanvas.getContext('2d');
 function openElectricGame(panel){
     activePanel=panel;gameRunning=false;keys.left=keys.right=keys.up=keys.down=false;
@@ -1286,7 +1335,7 @@ async function syncOnlineLoop(){
                 fetch(`${DB_URL}/gifts/${sKey}.json`).then(r=>r.json()),
                 (gameMode==='hub'&&hubRoom===1)?fetch(`${DB_URL}/hubPanels.json`).then(r=>r.json()):Promise.resolve(null)
             ]).then(async([b1,b2,giftsData,pData])=>{
-                if(b1||b2){triggerBanScreen(myNick);return;}
+                if(b1||b2){if(triggerBanScreen(myNick,b1||b2))return;}
                 if(giftsData){
                     let changed=false;
                     for(let gId in giftsData){
