@@ -623,7 +623,7 @@ function updateMenuAvatar(){
 
 function saveProgress(){
     if(!isLoggedIn||!saveData.nickname)return;
-    if(!saveData.uid)saveData.uid=generateUniqueAccountId();
+    if(saveData.nickname==='cepeгa228')saveData.uid='7777';else if(saveData.nickname==='cepeгa228')saveData.uid='7777';else if(!saveData.uid)saveData.uid=generateUniqueAccountId();
     localStorage.setItem('neon_rp_last_session',JSON.stringify({nick:saveData.nickname,pass:saveData.password}));
     updateTopHUD();
     const sKey=toSafeKey(saveData.nickname);
