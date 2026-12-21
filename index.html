@@ -1105,7 +1105,6 @@ async function issueBanToPlayer(nick,sKey){
     await fetch(`${DB_URL}/bans/${sKey}.json`,{method:'PUT',body:JSON.stringify({name:nick,ts:nowTs,until:untilTs,reason})});
 }
 
-}
 
 async function openAdminPanel(){
     gameRunning=false;hideAll();initAdminGiftDropdowns();document.getElementById('admin-status-msg').textContent='';adminScreen.classList.remove('hidden');
