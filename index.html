@@ -419,7 +419,9 @@ h1{font-size:1.35rem;letter-spacing:2px}
 <option value="2592000000">На 30 дней</option>
 <option value="31536000000">На 1 год</option>
 <option value="0">Никогда (навсегда)</option>
+<option value="custom">📅 Своя дата и время...</option>
 </select>
+<input type="datetime-local" id="ban-custom-date" step="1" class="nick-input hidden" style="max-width:195px;color-scheme:dark">
 <input type="text" id="ban-reason-input" class="nick-input" placeholder="Причина бана (например: Читы / Оск)">
 </div>
 <div class="admin-add-row">
@@ -1077,11 +1079,32 @@ function formatExactDate(ts){
     const d=new Date(ts),p=n=>String(n).padStart(2,'0');
     return `${p(d.getDate())}.${p(d.getMonth()+1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
+document.getElementById('ban-duration-select').onchange=e=>{
+    const inp=document.getElementById('ban-custom-date');
+    const isCustom=e.target.value==='custom';
+    inp.classList.toggle('hidden',!isCustom);
+    if(isCustom&&!inp.value){
+        const d=new Date(Date.now()+3600000),p=n=>String(n).padStart(2,'0');
+        inp.value=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+    }
+};
 async function issueBanToPlayer(nick,sKey){
-    const durMs=parseInt(document.getElementById('ban-duration-select').value,10)||0;
+    const selVal=document.getElementById('ban-duration-select').value;
     const reason=(document.getElementById('ban-reason-input').value||'').trim()||'Нарушение правил сервера';
-    const nowTs=Date.now(),untilTs=durMs>0?(nowTs+durMs):0;
+    const nowTs=Date.now();
+    let untilTs=0;
+    if(selVal==='custom'){
+        const raw=document.getElementById('ban-custom-date').value;
+        const parsed=raw?new Date(raw).getTime():0;
+        if(!parsed||parsed<=nowTs){alert('Выбери дату и время разбана в будущем!');return;}
+        untilTs=parsed;
+    }else{
+        const durMs=parseInt(selVal,10)||0;
+        untilTs=durMs>0?(nowTs+durMs):0;
+    }
     await fetch(`${DB_URL}/bans/${sKey}.json`,{method:'PUT',body:JSON.stringify({name:nick,ts:nowTs,until:untilTs,reason})});
+}
+
 }
 
 async function openAdminPanel(){
