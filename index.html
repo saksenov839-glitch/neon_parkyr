@@ -77,14 +77,20 @@ canvas{display:block;width:100%;height:100%}
 .key-badge{display:inline-block;background:rgba(255,255,255,.08);border:1px solid rgba(0,243,255,.4);color:var(--cyan);padding:2px 6px;border-radius:4px;font-family:monospace;font-weight:bold;margin-right:3px}
 .btn-restart{background:transparent;color:var(--pink);border:1px solid var(--pink);padding:5px 12px;border-radius:6px;cursor:pointer;font-weight:bold;text-transform:uppercase;font-size:.75rem}
 .btn-restart:hover{background:var(--pink);color:#fff}
-.mobile-controls{display:none;justify-content:space-between;align-items:center;margin-top:10px;gap:10px;touch-action:none}
-.touch-group{display:flex;gap:8px}
-.touch-btn{width:60px;height:60px;border-radius:14px;background:rgba(0,243,255,.08);border:2px solid rgba(0,243,255,.45);color:var(--cyan);font-size:1.3rem;font-weight:800;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:pointer}
-.touch-btn.action-use{border-color:rgba(255,215,0,.75);color:var(--gold);background:rgba(255,215,0,.15);font-size:.75rem;width:68px}
-.touch-btn.action-slide{border-color:rgba(181,55,242,.6);color:var(--purple);background:rgba(181,55,242,.1);font-size:.78rem;width:70px}
-.touch-btn.action-jump{border-color:rgba(0,255,102,.6);color:var(--green);background:rgba(0,255,102,.1);font-size:.78rem;width:76px}
-.touch-btn.active{transform:scale(.93);background:rgba(0,243,255,.3)}
+.mobile-controls{display:none;justify-content:space-between;align-items:center;margin-top:8px;gap:8px;touch-action:none;width:100%}
+.touch-group{display:flex;gap:10px;align-items:center}
+.touch-btn{width:70px;height:68px;border-radius:16px;background:rgba(0,243,255,.14);border:2.5px solid rgba(0,243,255,.65);color:var(--cyan);font-size:1.55rem;font-weight:900;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:pointer}
+.touch-btn.action-use{border-color:rgba(255,215,0,.85);color:var(--gold);background:rgba(255,215,0,.18);font-size:.82rem;width:66px;height:64px}
+.touch-btn.action-slide{border-color:rgba(181,55,242,.75);color:#e9d5ff;background:rgba(181,55,242,.18);font-size:.82rem;width:78px;height:68px}
+.touch-btn.action-jump{border-color:rgba(0,255,102,.75);color:var(--green);background:rgba(0,255,102,.18);font-size:.85rem;width:86px;height:72px}
+.touch-btn.active{transform:scale(.92);background:rgba(0,243,255,.38)}
 
+.game-wrapper:fullscreen,.game-wrapper:-webkit-full-screen,.game-wrapper.pseudo-fs{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;max-width:none!important;border-radius:0!important;padding:4px!important;z-index:999!important;background:#05050a!important;display:flex!important;flex-direction:column!important;justify-content:space-between!important}
+.game-wrapper:fullscreen .hud,.game-wrapper:-webkit-full-screen .hud,.game-wrapper.pseudo-fs .hud{margin-bottom:4px!important;padding:4px 8px!important;font-size:.7rem!important;flex-shrink:0}
+.game-wrapper:fullscreen .canvas-container,.game-wrapper:-webkit-full-screen .canvas-container,.game-wrapper.pseudo-fs .canvas-container{flex:1!important;width:100%!important;height:auto!important;aspect-ratio:auto!important}
+.game-wrapper:fullscreen .controls-bar,.game-wrapper:-webkit-full-screen .controls-bar,.game-wrapper.pseudo-fs .controls-bar{display:none!important}
+.game-wrapper:fullscreen .mobile-controls,.game-wrapper:-webkit-full-screen .mobile-controls,.game-wrapper.pseudo-fs .mobile-controls{display:flex!important;position:fixed!important;left:12px!important;right:12px!important;bottom:10px!important;width:auto!important;z-index:1005!important;pointer-events:none!important;margin:0!important}
+.game-wrapper:fullscreen .touch-btn,.game-wrapper:-webkit-full-screen .touch-btn,.game-wrapper.pseudo-fs .touch-btn{pointer-events:auto!important;background:rgba(6,10,20,.58)!important;backdrop-filter:blur(2px)}
 .chat-overlay{position:absolute;left:10px;bottom:10px;width:300px;max-width:65%;z-index:5;display:flex;flex-direction:column;gap:4px;pointer-events:auto}
 .chat-messages{max-height:92px;overflow-y:auto;background:rgba(6,8,16,.68);border:1px solid rgba(0,243,255,.22);border-radius:8px;padding:5px 8px;font-size:.72rem;display:flex;flex-direction:column;gap:3px;text-align:left}
 .chat-msg{line-height:1.25;word-break:break-word}
@@ -166,6 +172,8 @@ h1{font-size:1.35rem;letter-spacing:2px}
 .hud{font-size:.72rem;padding:5px 8px}
 .controls-bar{justify-content:flex-end;margin-top:6px}
 .mobile-controls{display:flex}
+.canvas-container{max-height:54dvh}
+.chat-overlay{width:175px;bottom:4px;left:4px}
 .shop-grid{grid-template-columns:repeat(3,1fr);max-height:190px}
 .chat-overlay{width:210px;bottom:6px;left:6px}
 .chat-messages{max-height:58px;font-size:.66rem}
@@ -188,6 +196,7 @@ h1{font-size:1.35rem;letter-spacing:2px}
 <button class="btn-top" id="open-quests-btn" style="border-color:#00ff66;color:#86efac;background:rgba(0,255,102,.14)">🎯 ЗАДАНИЯ</button>
 <button class="btn-top red" id="hud-admin-btn">🛡️ АДМИН</button>
 <button class="btn-top" id="sound-btn">🔊 ЗВУК</button>
+<button class="btn-top" id="fullscreen-btn" style="border-color:#00f3ff;color:#00f3ff">⛶ ВЕСЬ ЭКРАН</button>
 <button class="btn-top spec-exit hidden" id="btn-stop-spec">✖ ВЫЙТИ ИЗ СЛЕЖКИ</button>
 <div class="hud-item" id="mode-hud">РЕЖИМ: <span>МЕНЮ</span></div>
 </div>
@@ -629,6 +638,32 @@ function updateSynth(now){
     }
 }
 soundBtn.onclick=()=>{soundEnabled=!soundEnabled;soundBtn.textContent=soundEnabled?'🔊 ЗВУК':'🔇 БЕЗ ЗВУКА';soundBtn.classList.toggle('muted',!soundEnabled);if(soundEnabled)initAudio();};
+const fsBtn=document.getElementById('fullscreen-btn'),gameWrapperEl=document.querySelector('.game-wrapper');
+function updateFsButton(){
+    const active=Boolean(document.fullscreenElement||document.webkitFullscreenElement||gameWrapperEl.classList.contains('pseudo-fs'));
+    fsBtn.textContent=active?'✖ СВЕРНУТЬ':'⛶ ВЕСЬ ЭКРАН';
+}
+fsBtn.onclick=async()=>{
+    const isFs=Boolean(document.fullscreenElement||document.webkitFullscreenElement||gameWrapperEl.classList.contains('pseudo-fs'));
+    if(!isFs){
+        try{
+            if(gameWrapperEl.requestFullscreen)await gameWrapperEl.requestFullscreen();
+            else if(gameWrapperEl.webkitRequestFullscreen)gameWrapperEl.webkitRequestFullscreen();
+            else gameWrapperEl.classList.add('pseudo-fs');
+            if(screen.orientation&&screen.orientation.lock)screen.orientation.lock('landscape').catch(()=>{});
+        }catch(e){gameWrapperEl.classList.add('pseudo-fs');}
+    }else{
+        gameWrapperEl.classList.remove('pseudo-fs');
+        try{
+            if(document.fullscreenElement)await document.exitFullscreen();
+            else if(document.webkitFullscreenElement)document.webkitExitFullscreen();
+            if(screen.orientation&&screen.orientation.unlock)screen.orientation.unlock();
+        }catch(e){}
+    }
+    updateFsButton();
+};
+document.addEventListener('fullscreenchange',updateFsButton);
+document.addEventListener('webkitfullscreenchange',updateFsButton);
 const GRAVITY=0.65,FRICTION=0.82,MOVE_ACCEL=1.15,MAX_SPEED=6.8,JUMP_FORCE=-12.5,DOUBLE_JUMP_FORCE=-11.2,BOUNCE_FORCE=-18.5,SLIDE_SPEED=11.8;
 
 function toSafeKey(str){return Array.from(str).map(ch=>ch.codePointAt(0).toString(16)).join('_');}
