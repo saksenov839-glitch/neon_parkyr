@@ -637,11 +637,16 @@ function updateSynth(now){
     }
 }
 soundBtn.onclick=()=>{soundEnabled=!soundEnabled;soundBtn.textContent=soundEnabled?'🔊 ЗВУК':'🔇 БЕЗ ЗВУКА';soundBtn.classList.toggle('muted',!soundEnabled);if(soundEnabled)initAudio();};
-const fsBtn=document.getElementById('fullscreen-btn'),gameWrapperEl=document.querySelector('.game-wrapper');
+const fsBtn=document.getElementById('fullscreen-btn'),gameWrapperEl=document.querySelector('.game-wrapper'),mobControlsEl=document.querySelector('.mobile-controls');
 function updateFsButton(){
     const active=Boolean(document.fullscreenElement||document.webkitFullscreenElement||gameWrapperEl.classList.contains('pseudo-fs'));
     gameWrapperEl.classList.toggle('is-fs',active);
     fsBtn.textContent=active?'✖ СВЕРНУТЬ':'⛶ ВЕСЬ ЭКРАН';
+    if(active){
+        mobControlsEl.style.cssText='display:flex!important;position:fixed;left:14px;right:14px;bottom:14px;z-index:9999;justify-content:space-between;pointer-events:auto';
+    }else{
+        mobControlsEl.style.cssText='';
+    }
 }
 fsBtn.onclick=async()=>{
     const isFs=Boolean(document.fullscreenElement||document.webkitFullscreenElement||gameWrapperEl.classList.contains('pseudo-fs'));
