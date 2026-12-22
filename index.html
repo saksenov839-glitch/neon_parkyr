@@ -1167,7 +1167,6 @@ async function openAdminPanel(){
             let roomLabel='Меню';if(onObj){if(onObj.room&&onObj.room.startsWith('hub_'))roomLabel='Хаб '+onObj.room.replace('hub_','');else if(onObj.room&&onObj.room.startsWith('lvl_'))roomLabel='Ур.'+onObj.room.replace('lvl_','');}
             const accObj=(accs||{})[sKey]||{};
 cachedAdminRows.push({name,sKey,banned,ip:accObj.lastIp||'',dev:accObj.deviceId||'',isOnline:Boolean(onObj),onlineId:onObj?(onObj.oid||1):null,pid:onObj?onObj.pid:null,room:onObj?onObj.room:'menu',roomLabel,x:onObj?onObj.x:undefined,y:onObj?onObj.y:undefined});
-:onObj?onObj.room:'menu',roomLabel,x:onObj?onObj.x:undefined,y:onObj?onObj.y:undefined});
         });
         cachedAdminRows.sort((a,b)=>(b.isOnline?1:0)-(a.isOnline?1:0));renderAdminFilteredList();
     }catch(e){listEl.innerHTML='Ошибка загрузки';}
