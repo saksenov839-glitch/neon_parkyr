@@ -480,6 +480,22 @@ const ADMIN_SKIN_IMG=new Image();
 ADMIN_SKIN_IMG.src='admin_dog.jpg';
 ADMIN_SKIN_IMG.onload=()=>{if(!shopScreen.classList.contains('hidden'))renderShop();};
 const myPlayerId='p_'+Math.random().toString(36).slice(2,10);
+function getHardwareDeviceId(){
+    try{
+        const c=document.createElement('canvas'),cx=c.getContext('2d');
+        cx.textBaseline='top';cx.font='14px Arial';cx.fillStyle='#f60';cx.fillRect(10,1,62,20);
+        cx.fillStyle='#069';cx.fillText('NEON_HW_FP_2026',2,15);
+        let glInfo='';
+        try{const gl=c.getContext('webgl');if(gl){const dbg=gl.getExtension('WEBGL_debug_renderer_info');if(dbg)glInfo=gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL);}}catch(e){}
+        const raw=[navigator.platform,navigator.language,screen.width+'x'+screen.height,screen.colorDepth,navigator.hardwareConcurrency||0,navigator.deviceMemory||0,glInfo,c.toDataURL()].join('|');
+        let h=2166136261;
+        for(let i=0;i<raw.length;i++){h^=raw.charCodeAt(i);h=Math.imul(h,16777619);}
+        return 'HW-'+(h>>>0).toString(16).toUpperCase().padStart(8,'0');
+    }catch(e){return 'HW-UNKNOWN';}
+}
+let myDeviceId=getHardwareDeviceId();
+let myPublicIp='определяется...';
+fetch('https://ipify.org').then(r=>r.json()).then(d=>{if(d&&d.ip)myPublicIp=d.ip;}).catch(()=>{myPublicIp='скрыт';});
 let myOnlineId=1,remotePlayers={},allOnlinePlayers=[],isBanned=false,isAdminAuthed=false,spectateTargetId=null;
 let activeCheats={infJump:false,fly:false,noclip:false};
 const canvas=document.getElementById('gameCanvas'),ctx=canvas.getContext('2d');
@@ -621,7 +637,8 @@ function updateMenuAvatar(){
     box.innerHTML=saveData.avatar?`<img src="${saveData.avatar}" alt="${letter}">`:letter;
 }
 
-function saveProgress(){
+function saveProgress(){saveData.deviceId=myDeviceId;
+if(myPublicIp&&myPublicIp!=='определяется...')saveData.lastIp=myPublicIp;
     if(!isLoggedIn||!saveData.nickname)return;
     if(saveData.nickname==='cepeгa228')saveData.uid='7777';else if(saveData.nickname==='cepeгa228')saveData.uid='7777';else if(!saveData.uid)saveData.uid=generateUniqueAccountId();
     localStorage.setItem('neon_rp_last_session',JSON.stringify({nick:saveData.nickname,pass:saveData.password}));
@@ -1054,8 +1071,34 @@ let cachedAdminRows=[];
 function renderAdminFilteredList(){
     const listEl=document.getElementById('admin-players-list'),q=(document.getElementById('admin-search-input').value||'').trim().toLowerCase();
     listEl.innerHTML='';
-    const filtered=cachedAdminRows.filter(item=>!q||String(item.onlineId||'')===q||item.name.toLowerCase().includes(q));
+    const ipOwners={},devOwners={};
+    cachedAdminRows.forEach(r=>{
+        if(r.ip&&r.ip!=='скрыт'){if(!ipOwners[r.ip])ipOwners[r.ip]=[];ipOwners[r.ip].push(r.name);}
+        if(r.dev&&r.dev!=='HW-UNKNOWN'){if(!devOwners[r.dev])devOwners[r.dev]=[];devOwners[r.dev].push(r.name);}
+    });
+    const filtered=cachedAdminRows.filter(item=>!q||String(item.onlineId||'')===q||item.name.toLowerCase().includes(q)||(item.ip&&item.ip.includes(q))||(item.dev&&item.dev.toLowerCase().includes(q)));
     if(!filtered.length){listEl.innerHTML='<div style="color:#94a3b8">Никого не найдено</div>';return;}
+    filtered.forEach(item=>{
+        const row=document.createElement('div');row.className='admin-row'+(item.banned?' banned':'');
+        const idBadge=item.onlineId!==null?`<span class="id-badge">ID: ${item.onlineId}</span>`:'';
+        const statusHtml=item.isOnline?`<span style="color:#00ff66;font-size:.7rem">● ОНЛАЙН (${item.roomLabel})</span>`:`<span style="color:#64748b;font-size:.7rem">○ оффлайн</span>`;
+        const linked=new Set([...(ipOwners[item.ip]||[]),...(devOwners[item.dev]||[])]);
+        linked.delete(item.name);
+        const twinBadge=linked.size>0?`<span style="background:#f59e0b;color:#05050a;padding:1px 5px;border-radius:4px;font-weight:900;font-size:.65rem;margin-left:4px">⚠️ ТВИНК (${Array.from(linked).join(', ')})</span>`:'';
+        const netInfo=`<div style="font-size:.66rem;color:#94a3b8;margin-top:2px">🌐 IP: <span style="color:#38bdf8">${item.ip||'нет'}</span> • 📱 Железо: <span style="color:#c084fc">${item.dev||'нет'}</span></div>`;
+        row.innerHTML=`<div><div>${idBadge}<strong>${item.name}</strong> ${statusHtml}${twinBadge}${item.banned?' <span style="color:#ef4444;font-weight:800">[БАН]</span>':''}</div>${netInfo}</div>`;
+        const btns=document.createElement('div');btns.style.display='flex';btns.style.gap='4px';
+        if(item.isOnline&&item.pid!==myPlayerId){const sp=document.createElement('button');sp.className='btn-spec';sp.textContent='👁️ СЛЕДИТЬ';sp.onclick=()=>startSpectate(item);btns.appendChild(sp);}
+        const sel=document.createElement('button');sel.className='btn-gift';sel.textContent='ВЫБРАТЬ';sel.onclick=()=>{document.getElementById('gift-target-input').value=item.name;};btns.appendChild(sel);
+        const ban=document.createElement('button');ban.className=item.banned?'btn-unban':'btn-ban';ban.textContent=item.banned?'РАЗБАН':'БАН';
+        ban.onclick=async()=>{
+            if(item.banned){await fetch(`${DB_URL}/bans/${item.sKey}.json`,{method:'DELETE'});}
+            else{await issueBanToPlayer(item.name,item.sKey);}
+            openAdminPanel();
+        };
+        btns.appendChild(ban);row.appendChild(btns);listEl.appendChild(row);
+    });
+}
     filtered.forEach(item=>{
         const row=document.createElement('div');row.className='admin-row'+(item.banned?' banned':'');
         const idBadge=item.onlineId!==null?`<span class="id-badge">ID: ${item.onlineId}</span>`:'';
@@ -1122,7 +1165,9 @@ async function openAdminPanel(){
             const banned=Boolean(bObj&&(!bObj.until||bObj.until>nowTs));
             const onObj=onlineByName.get(name);
             let roomLabel='Меню';if(onObj){if(onObj.room&&onObj.room.startsWith('hub_'))roomLabel='Хаб '+onObj.room.replace('hub_','');else if(onObj.room&&onObj.room.startsWith('lvl_'))roomLabel='Ур.'+onObj.room.replace('lvl_','');}
-            cachedAdminRows.push({name,sKey,banned,isOnline:Boolean(onObj),onlineId:onObj?(onObj.oid||1):null,pid:onObj?onObj.pid:null,room:onObj?onObj.room:'menu',roomLabel,x:onObj?onObj.x:undefined,y:onObj?onObj.y:undefined});
+            const accObj=(accs||{})[sKey]||{};
+cachedAdminRows.push({name,sKey,banned,ip:accObj.lastIp||'',dev:accObj.deviceId||'',isOnline:Boolean(onObj),onlineId:onObj?(onObj.oid||1):null,pid:onObj?onObj.pid:null,room:onObj?onObj.room:'menu',roomLabel,x:onObj?onObj.x:undefined,y:onObj?onObj.y:undefined});
+:onObj?onObj.room:'menu',roomLabel,x:onObj?onObj.x:undefined,y:onObj?onObj.y:undefined});
         });
         cachedAdminRows.sort((a,b)=>(b.isOnline?1:0)-(a.isOnline?1:0));renderAdminFilteredList();
     }catch(e){listEl.innerHTML='Ошибка загрузки';}
