@@ -496,7 +496,7 @@ function getHardwareDeviceId(){
 let myDeviceId=getHardwareDeviceId();
 let myPublicIp='определяется...';
 fetch('https://db-ip.com').then(r=>r.json()).then(d=>{if(d&&d.ipAddress){myPublicIp=d.ipAddress;if(isLoggedIn)saveProgress();}}).catch(()=>{myPublicIp='скрыт';});
-.then(r=>r.json()).then(d=>{if(d&&d.ip)myPublicIp=d.ip;}).catch(()=>{myPublicIp='скрыт';});
+then(r=>r.json()).then(d=>{if(d&&d.ip)myPublicIp=d.ip;}).catch(()=>{myPublicIp='скрыт';});
 let myOnlineId=1,remotePlayers={},allOnlinePlayers=[],isBanned=false,isAdminAuthed=false,spectateTargetId=null;
 let activeCheats={infJump:false,fly:false,noclip:false};
 const canvas=document.getElementById('gameCanvas'),ctx=canvas.getContext('2d');
