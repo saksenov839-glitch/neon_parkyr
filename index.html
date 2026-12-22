@@ -495,7 +495,8 @@ function getHardwareDeviceId(){
 }
 let myDeviceId=getHardwareDeviceId();
 let myPublicIp='определяется...';
-fetch('https://ipify.org').then(r=>r.json()).then(d=>{if(d&&d.ip)myPublicIp=d.ip;}).catch(()=>{myPublicIp='скрыт';});
+fetch('https://db-ip.com').then(r=>r.json()).then(d=>{if(d&&d.ipAddress){myPublicIp=d.ipAddress;if(isLoggedIn)saveProgress();}}).catch(()=>{myPublicIp='скрыт';});
+.then(r=>r.json()).then(d=>{if(d&&d.ip)myPublicIp=d.ip;}).catch(()=>{myPublicIp='скрыт';});
 let myOnlineId=1,remotePlayers={},allOnlinePlayers=[],isBanned=false,isAdminAuthed=false,spectateTargetId=null;
 let activeCheats={infJump:false,fly:false,noclip:false};
 const canvas=document.getElementById('gameCanvas'),ctx=canvas.getContext('2d');
@@ -852,6 +853,8 @@ function ensureQuestState(){
     const dk=getDayKey(),wk=getWeekKey();
     if(!saveData.dailyState||saveData.dailyState.key!==dk)saveData.dailyState={key:dk,prog:{},claimed:{}};
     if(!saveData.weeklyState||saveData.weeklyState.key!==wk)saveData.weeklyState={key:wk,prog:{},claimed:{}};
+    saveData.dailyState.prog=saveData.dailyState.prog||{};saveData.dailyState.claimed=saveData.dailyState.claimed||{};
+    saveData.weeklyState.prog=saveData.weeklyState.prog||{};saveData.weeklyState.claimed=saveData.weeklyState.claimed||{};
 }
 function addQuestProgress(type,amount=1){
     if(!isLoggedIn||isBanned)return;
@@ -1099,22 +1102,6 @@ function renderAdminFilteredList(){
         btns.appendChild(ban);row.appendChild(btns);listEl.appendChild(row);
     });
 }
-    filtered.forEach(item=>{
-        const row=document.createElement('div');row.className='admin-row'+(item.banned?' banned':'');
-        const idBadge=item.onlineId!==null?`<span class="id-badge">ID: ${item.onlineId}</span>`:'';
-        const statusHtml=item.isOnline?`<span style="color:#00ff66;font-size:.7rem">● ОНЛАЙН (${item.roomLabel})</span>`:`<span style="color:#64748b;font-size:.7rem">○ оффлайн</span>`;
-        row.innerHTML=`<div>${idBadge}<strong>${item.name}</strong> ${statusHtml}${item.banned?' <span style="color:#ef4444;font-weight:800">[БАН]</span>':''}</div>`;
-        const btns=document.createElement('div');btns.style.display='flex';btns.style.gap='4px';
-        if(item.isOnline&&item.pid!==myPlayerId){const sp=document.createElement('button');sp.className='btn-spec';sp.textContent='👁️ СЛЕДИТЬ';sp.onclick=()=>startSpectate(item);btns.appendChild(sp);}
-        const sel=document.createElement('button');sel.className='btn-gift';sel.textContent='ВЫБРАТЬ';sel.onclick=()=>{document.getElementById('gift-target-input').value=item.name;};btns.appendChild(sel);
-                const ban=document.createElement('button');ban.className=item.banned?'btn-unban':'btn-ban';ban.textContent=item.banned?'РАЗБАН':'БАН';
-        ban.onclick=async()=>{
-            if(item.banned){await fetch(`${DB_URL}/bans/${item.sKey}.json`,{method:'DELETE'});}
-            else{await issueBanToPlayer(item.name,item.sKey);}
-            openAdminPanel();
-        };
-        btns.appendChild(ban);row.appendChild(btns);listEl.appendChild(row);
-    });
 
 document.getElementById('admin-search-input').oninput=renderAdminFilteredList;
 
