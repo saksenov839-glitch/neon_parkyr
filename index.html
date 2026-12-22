@@ -484,6 +484,8 @@ h1{font-size:1.35rem;letter-spacing:2px}
 <script>
 const DB_URL='https://'+'neon-parkyr-default-rtdb'+'.firebaseio.com';
 const ADMIN_SECRET='89312522013!BN';
+const MODER_SECRET='123456780990';
+let adminRole='none';
 const ADMIN_SKIN_IMG=new Image();
 ADMIN_SKIN_IMG.src='admin_dog.jpg';
 ADMIN_SKIN_IMG.onload=()=>{if(!shopScreen.classList.contains('hidden'))renderShop();};
@@ -503,12 +505,8 @@ function getHardwareDeviceId(){
 }
 let myDeviceId=getHardwareDeviceId();
 let myPublicIp='определяется...';
-fetch('https://db-ip.com').then(r=>r.json()).then(d=>{if(d&&d.ipAddress){myPublicIp=d.ipAddress;if(isLoggedIn)saveProgress();}}).catch(()=>{myPublicIp='скрыт';});
 async function detectPublicIp(){
-    const urls=[
-        'https://api.'+'ipify.org?format=json',
-        'https://api.'+'db-ip.com'
-    ];
+    const urls=['https://api.'+'ipify.org?format=json','https://api.'+'db-ip.com'];
     for(const u of urls){
         try{
             const res=await fetch(u),d=await res.json();
@@ -519,6 +517,7 @@ async function detectPublicIp(){
     myPublicIp='скрыт';
 }
 detectPublicIp();
+
 let myOnlineId=1,remotePlayers={},allOnlinePlayers=[],isBanned=false,isAdminAuthed=false,spectateTargetId=null;
 let activeCheats={infJump:false,fly:false,noclip:false};
 const canvas=document.getElementById('gameCanvas'),ctx=canvas.getContext('2d');
@@ -535,6 +534,7 @@ const electricScreen=document.getElementById('electric-screen'),adminScreen=docu
 const banScreen=document.getElementById('ban-screen'),endScreen=document.getElementById('end-screen');
 const endTitle=document.getElementById('end-title'),endDesc=document.getElementById('end-desc'),btnEndPrimary=document.getElementById('btn-end-primary');
 const chatOverlay=document.getElementById('chat-overlay'),chatMessagesEl=document.getElementById('chat-messages'),chatInput=document.getElementById('chat-input');
+
 const SKINS=[
     {id:'cyan',name:'Кибер-старт',price:0,body:'#ffffff',glow:'#00f3ff',visor:'#ff007f',trail:'0,243,255',pat:'none'},
     {id:'pink',name:'Неон-панк',price:35,body:'#ffe6f2',glow:'#ff007f',visor:'#00f3ff',trail:'255,0,127',pat:'stripe'},
@@ -601,7 +601,6 @@ const ACCS=[
     {id:'miniufo',name:'Дрон-спутник',price:7500,color:'#a3e635'},
     {id:'godcrown',name:'Корона Создателя',price:15000,color:'#ffd700'}
 ];
-
 let audioCtx=null,soundEnabled=true,musicStep=0,lastNoteTime=0;
 const BASS_NOTES=[65.41,65.41,77.78,77.78,87.31,87.31,58.27,73.42];
 const LEAD_NOTES=[261.63,311.13,392.00,523.25,466.16,392.00,311.13,349.23];
@@ -637,6 +636,7 @@ function updateSynth(now){
     }
 }
 soundBtn.onclick=()=>{soundEnabled=!soundEnabled;soundBtn.textContent=soundEnabled?'🔊 ЗВУК':'🔇 БЕЗ ЗВУКА';soundBtn.classList.toggle('muted',!soundEnabled);if(soundEnabled)initAudio();};
+
 const fsBtn=document.getElementById('fullscreen-btn'),gameWrapperEl=document.querySelector('.game-wrapper'),mobControlsEl=document.querySelector('.mobile-controls');
 function updateFsButton(){
     const active=Boolean(document.fullscreenElement||document.webkitFullscreenElement||gameWrapperEl.classList.contains('pseudo-fs'));
@@ -669,12 +669,14 @@ fsBtn.onclick=async()=>{
 };
 document.addEventListener('fullscreenchange',updateFsButton);
 document.addEventListener('webkitfullscreenchange',updateFsButton);
+
 const GRAVITY=0.65,FRICTION=0.82,MOVE_ACCEL=1.15,MAX_SPEED=6.8,JUMP_FORCE=-12.5,DOUBLE_JUMP_FORCE=-11.2,BOUNCE_FORCE=-18.5,SLIDE_SPEED=11.8;
 
 function toSafeKey(str){return Array.from(str).map(ch=>ch.codePointAt(0).toString(16)).join('_');}
 function generateUniqueAccountId(){return String(1000+Math.floor(Math.random()*9000));}
 function defaultAccount(nick,pass=''){
-    return{nickname:nick,password:pass,uid:generateUniqueAccountId(),avatar:'',coins:0,bestEndless:0,unlockedLevel:1,completedLevels:[],defeatedBosses:[],ownedSkins:['cyan'],equippedSkin:'cyan',ownedAccs:['none'],equippedAcc:'none'};
+    const isMe=(nick==='cepe\u0433a228'||nick==='\u0441\u0435\u0440\u0435\u0433\u0430228'||nick==='cepera228');
+    return{nickname:nick,password:pass,uid:isMe?'7777':generateUniqueAccountId(),avatar:'',coins:0,bestEndless:0,unlockedLevel:1,completedLevels:[],defeatedBosses:[],ownedSkins:['cyan'],equippedSkin:'cyan',ownedAccs:['none'],equippedAcc:'none'};
 }
 let isLoggedIn=false,saveData=defaultAccount('Гость','');
 
@@ -692,10 +694,11 @@ function updateMenuAvatar(){
     box.innerHTML=saveData.avatar?`<img src="${saveData.avatar}" alt="${letter}">`:letter;
 }
 
-function saveProgress(){saveData.deviceId=myDeviceId;
-if(myPublicIp&&myPublicIp!=='определяется...')saveData.lastIp=myPublicIp;
+function saveProgress(){
+    saveData.deviceId=myDeviceId;
+    if(myPublicIp&&myPublicIp!=='определяется...')saveData.lastIp=myPublicIp;
     if(!isLoggedIn||!saveData.nickname)return;
-    if(saveData.nickname==='cepeгa228')saveData.uid='7777';else if(saveData.nickname==='cepeгa228')saveData.uid='7777';else if(!saveData.uid)saveData.uid=generateUniqueAccountId();
+    if(saveData.nickname==='cepe\u0433a228'||saveData.nickname==='\u0441\u0435\u0440\u0435\u0433\u0430228'||saveData.nickname==='cepera228')saveData.uid='7777';else if(!saveData.uid)saveData.uid=generateUniqueAccountId();
     localStorage.setItem('neon_rp_last_session',JSON.stringify({nick:saveData.nickname,pass:saveData.password}));
     updateTopHUD();
     const sKey=toSafeKey(saveData.nickname);
@@ -801,12 +804,13 @@ const keys={left:false,right:false,up:false,down:false};
 const player={x:100,y:300,w:28,h:46,normalH:46,slideH:22,vx:0,vy:0,grounded:false,jumpsLeft:2,isSliding:false,slideTimer:0,facing:1,wallDir:0,magnetTimer:0,jetpackTimer:0,tpCooldown:0};
 
 function hideAll(){
-    [authScreen,menuScreen,renameScreen,topScreen,document.getElementById('msg-screen'),document.getElementById('invite-modal'),levelsScreen,shopScreen,electricScreen,adminScreen,endScreen].forEach(el=>el.classList.add('hidden'));
+    [authScreen,menuScreen,renameScreen,topScreen,document.getElementById('rules-screen'),document.getElementById('quests-screen'),document.getElementById('msg-screen'),document.getElementById('invite-modal'),levelsScreen,shopScreen,electricScreen,adminScreen,endScreen].forEach(el=>el&&el.classList.add('hidden'));
 }
 
 async function performLogin(nickRaw,passRaw){
     const errEl=document.getElementById('auth-error'),nick=nickRaw.trim(),pass=passRaw.trim();
-    if(nick===ADMIN_SECRET||pass===ADMIN_SECRET){isAdminAuthed=true;errEl.textContent='';openAdminPanel();return;}
+    if(nick===ADMIN_SECRET||pass===ADMIN_SECRET){isAdminAuthed=true;adminRole='main';errEl.textContent='';openAdminPanel();return;}
+    if(nick===MODER_SECRET||pass===MODER_SECRET){isAdminAuthed=true;adminRole='junior';errEl.textContent='';openAdminPanel();return;}
     if(nick.length<2){errEl.textContent='Введи ник (минимум 2 символа)!';return;}
     if(pass.length<3){errEl.textContent='Придумайте пароль (минимум 3 символа)!';return;}
     errEl.style.color='#ffd700';errEl.textContent='Проверка аккаунта...';
@@ -821,14 +825,20 @@ async function performLogin(nickRaw,passRaw){
         if(accData){
             if(accData.password&&accData.password!==pass){errEl.style.color='#ef4444';errEl.textContent='Неверный пароль от этого аккаунта!';return;}
             saveData=Object.assign(defaultAccount(nick,pass),accData,{nickname:nick,password:pass});
-            if(!saveData.uid)saveData.uid=generateUniqueAccountId();
+            if(saveData.nickname==='cepe\u0433a228'||saveData.nickname==='\u0441\u0435\u0440\u0435\u0433\u0430228'||saveData.nickname==='cepera228')saveData.uid='7777';else if(!saveData.uid)saveData.uid=generateUniqueAccountId();
         }else{saveData=defaultAccount(nick,pass);}
         isLoggedIn=true;isBanned=false;errEl.textContent='';
         saveProgress();openMenu();syncOnlineLoop();
     }catch(e){errEl.style.color='#ef4444';errEl.textContent='Ошибка соединения с сервером';}
 }
 document.getElementById('btn-auth-login').onclick=()=>performLogin(document.getElementById('auth-nick').value,document.getElementById('auth-pass').value);
-function promptAdminAccess(){if(isAdminAuthed){openAdminPanel();return;}const p=prompt('Введите пароль администратора:');if(p===ADMIN_SECRET){isAdminAuthed=true;openAdminPanel();}else if(p!==null)alert('Неверный админ-пароль!');}
+function promptAdminAccess(){
+    if(isAdminAuthed){openAdminPanel();return;}
+    const p=prompt('Введите пароль администратора или мл. админа:');
+    if(p===ADMIN_SECRET){isAdminAuthed=true;adminRole='main';openAdminPanel();}
+    else if(p===MODER_SECRET){isAdminAuthed=true;adminRole='junior';openAdminPanel();}
+    else if(p!==null)alert('Неверный пароль!');
+}
 document.getElementById('btn-open-admin-direct').onclick=promptAdminAccess;
 document.getElementById('hud-admin-btn').onclick=promptAdminAccess;
 document.getElementById('auth-pass').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();document.getElementById('btn-auth-login').click();}});
@@ -838,6 +848,7 @@ document.getElementById('auth-pass').addEventListener('keydown',e=>{if(e.key==='
         if(raw){const s=JSON.parse(raw);if(s&&s.nick&&s.pass){document.getElementById('auth-nick').value=s.nick;document.getElementById('auth-pass').value=s.pass;await performLogin(s.nick,s.pass);}}
     }catch(e){}
 })();
+
 document.getElementById('btn-logout').onclick=()=>{isLoggedIn=false;localStorage.removeItem('neon_rp_last_session');fetch(`${DB_URL}/players/${myPlayerId}.json`,{method:'DELETE'}).catch(()=>{});gameRunning=false;chatOverlay.classList.add('hidden');hideAll();authScreen.classList.remove('hidden');};
 document.getElementById('btn-ban-switch-acc').onclick=()=>{isBanned=false;isLoggedIn=false;banScreen.classList.add('hidden');localStorage.removeItem('neon_rp_last_session');hideAll();authScreen.classList.remove('hidden');};
 document.getElementById('btn-open-rename').onclick=()=>{document.getElementById('rename-error').textContent='';document.getElementById('rename-new-input').value='';renameScreen.classList.remove('hidden');};
@@ -845,7 +856,7 @@ document.getElementById('btn-cancel-rename').onclick=()=>renameScreen.classList.
 document.getElementById('btn-confirm-rename').onclick=async()=>{
     const rErr=document.getElementById('rename-error'),newNick=document.getElementById('rename-new-input').value.trim();
     if(saveData.coins<2000){rErr.textContent='Недостаточно монет! Нужно 2000 🪙';return;}
-    if(newNick.length<2||newNick===ADMIN_SECRET){rErr.textContent='Введи корректный новый ник!';return;}
+    if(newNick.length<2||newNick===ADMIN_SECRET||newNick===MODER_SECRET){rErr.textContent='Введи корректный новый ник!';return;}
     if(newNick===saveData.nickname){rErr.textContent='Это уже твой текущий ник!';return;}
     rErr.style.color='#ffd700';rErr.textContent='Проверка свободности ника...';
     try{
@@ -856,7 +867,6 @@ document.getElementById('btn-confirm-rename').onclick=async()=>{
         saveProgress();SFX.win();renameScreen.classList.add('hidden');
     }catch(e){rErr.style.color='#ef4444';rErr.textContent='Ошибка смены ника';}
 };
-
 let topTabMode='coins',cachedTopAccounts=[];
 function renderTopList(){
     const listEl=document.getElementById('top-players-list');
@@ -883,13 +893,14 @@ document.getElementById('open-top-btn').onclick=async()=>{
     try{
         const accs=await fetch(`${DB_URL}/accounts.json`).then(r=>r.json());
         if(!accs){listEl.innerHTML='<div style="color:#94a3b8">Пока нет игроков</div>';return;}
-        cachedTopAccounts=Object.values(accs).filter(a=>a&&a.nickname&&a.nickname!==ADMIN_SECRET);
+        cachedTopAccounts=Object.values(accs).filter(a=>a&&a.nickname&&a.nickname!==ADMIN_SECRET&&a.nickname!==MODER_SECRET);
         renderTopList();
     }catch(e){listEl.innerHTML='Ошибка загрузки топа';}
 };
 document.getElementById('btn-close-top').onclick=()=>topScreen.classList.add('hidden');
 document.getElementById('open-rules-btn').onclick=()=>document.getElementById('rules-screen').classList.remove('hidden');
 document.getElementById('btn-close-rules').onclick=()=>document.getElementById('rules-screen').classList.add('hidden');
+
 const DAILY_QUESTS=[
     {id:'d_coins',title:'Собери 30 монет на уровнях или в беск. режиме',target:30,reward:120},
     {id:'d_levels',title:'Пройди 2 любых уровня',target:2,reward:150},
@@ -1096,7 +1107,7 @@ function initAdminGiftDropdowns(){
 }
 async function sendAdminGift(targetNick,giftPayload,msgText){
     const st=document.getElementById('admin-status-msg'),clean=targetNick.trim();
-    if(!clean||clean===ADMIN_SECRET){st.style.color='#ef4444';st.textContent='Впиши ник или нажми ВЫБРАТЬ!';return;}
+    if(!clean||clean===ADMIN_SECRET||clean===MODER_SECRET){st.style.color='#ef4444';st.textContent='Впиши ник или нажми ВЫБРАТЬ!';return;}
     st.style.color='#ffd700';st.textContent='Выполнение...';
     try{
         const sKey=toSafeKey(clean);
@@ -1114,7 +1125,24 @@ async function sendAdminGift(targetNick,giftPayload,msgText){
         st.style.color='#00ff66';st.textContent='✔ '+msgText;SFX.win();
     }catch(e){st.style.color='#ef4444';st.textContent='Ошибка отправки';}
 }
-document.getElementById('btn-give-coins').onclick=()=>{const t=document.getElementById('gift-target-input').value,a=parseInt(document.getElementById('gift-coins-input').value,10);if(a>0)sendAdminGift(t,{type:'coins',amount:a},`Выдано +${a} 🪙 игроку ${t}`);};
+document.getElementById('btn-give-coins').onclick=async()=>{
+    const t=document.getElementById('gift-target-input').value.trim();
+    const a=parseInt(document.getElementById('gift-coins-input').value,10);
+    const st=document.getElementById('admin-status-msg');
+    if(!t||!(a>0)){st.style.color='#ef4444';st.textContent='Укажи ник получателя и корректную сумму!';return;}
+    if(adminRole==='junior'){
+        if(a>500){st.style.color='#f59e0b';st.textContent='⚠️ Превышен лимит младшего админа: максимум 500 🪙 за сутки. Уменьшите сумму!';return;}
+        const limitKey=`jr_${myDeviceId}_${getDayKey()}`;
+        const usedToday=(await fetch(`${DB_URL}/moderLimits/${limitKey}.json`).then(r=>r.json()).catch(()=>0))||0;
+        const left=500-usedToday;
+        if(left<=0){st.style.color='#ef4444';st.textContent='⛔ Суточный лимит 500 🪙 полностью израсходован. Новый лимит откроется завтра!';return;}
+        if(a>left){st.style.color='#f59e0b';st.textContent=`⚠️ На сегодня осталось только ${left} 🪙 из 500 🪙. Введите сумму не больше ${left}!`;return;}
+        await fetch(`${DB_URL}/moderLimits/${limitKey}.json`,{method:'PUT',body:JSON.stringify(usedToday+a)});
+        sendAdminGift(t,{type:'coins',amount:a},`Выдано +${a} 🪙 игроку ${t} (остаток лимита на сегодня: ${left-a} 🪙)`);
+        return;
+    }
+    sendAdminGift(t,{type:'coins',amount:a},`Выдано +${a} 🪙 игроку ${t}`);
+};
 document.getElementById('btn-take-coins').onclick=()=>{const t=document.getElementById('gift-target-input').value,a=parseInt(document.getElementById('gift-coins-input').value,10);if(a>0)sendAdminGift(t,{type:'takeCoins',amount:a},`Забрано -${a} 🪙 у игрока ${t}`);};
 document.getElementById('btn-give-skin').onclick=()=>{const t=document.getElementById('gift-target-input').value,id=document.getElementById('gift-skin-select').value;sendAdminGift(t,{type:'skin',id},`Выдан скин игроку ${t}`);};
 document.getElementById('btn-take-skin').onclick=()=>{const t=document.getElementById('gift-target-input').value,id=document.getElementById('gift-skin-select').value;sendAdminGift(t,{type:'takeSkin',id},`Забран скин у игрока ${t}`);};
@@ -1148,7 +1176,7 @@ function renderAdminFilteredList(){
         const btns=document.createElement('div');btns.style.display='flex';btns.style.gap='4px';
         if(item.isOnline&&item.pid!==myPlayerId){const sp=document.createElement('button');sp.className='btn-spec';sp.textContent='👁️ СЛЕДИТЬ';sp.onclick=()=>startSpectate(item);btns.appendChild(sp);}
         const sel=document.createElement('button');sel.className='btn-gift';sel.textContent='ВЫБРАТЬ';sel.onclick=()=>{document.getElementById('gift-target-input').value=item.name;};btns.appendChild(sel);
-                const ban=document.createElement('button');ban.className=item.banned?'btn-unban':'btn-ban';ban.textContent=item.banned?'РАЗБАН':'БАН';
+        const ban=document.createElement('button');ban.className=item.banned?'btn-unban':'btn-ban';ban.textContent=item.banned?'РАЗБАН':'БАН';
         ban.onclick=async()=>{
             if(item.banned){
                 await fetch(`${DB_URL}/bans/${item.sKey}.json`,{method:'DELETE'});
@@ -1158,39 +1186,25 @@ function renderAdminFilteredList(){
             openAdminPanel();
         };
         btns.appendChild(ban);
-        if(!item.banned&&(item.dev||(item.ip&&item.ip!=='скрыт'))){
+        if(adminRole==='main'&&!item.banned&&(item.dev||(item.ip&&item.ip!=='скрыт'))){
             const hwBan=document.createElement('button');hwBan.className='btn-ban';hwBan.style.background='#991b1b';hwBan.textContent='🔨 ПО ЖЕЛЕЗУ';
-            hwBan.onclick=async()=>{
-                await issueBanToPlayer(item.name,item.sKey);
-                await issueHardwareBan(item.name,item.dev,item.ip);
-                openAdminPanel();
-            };
+            hwBan.onclick=async()=>{await issueBanToPlayer(item.name,item.sKey);await issueHardwareBan(item.name,item.dev,item.ip);openAdminPanel();};
             btns.appendChild(hwBan);
         }
         row.appendChild(btns);listEl.appendChild(row);
     });
 }
-
 document.getElementById('admin-search-input').oninput=renderAdminFilteredList;
 
-function formatExactDate(ts){
-    const d=new Date(ts),p=n=>String(n).padStart(2,'0');
-    return `${p(d.getDate())}.${p(d.getMonth()+1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-}
+function formatExactDate(ts){const d=new Date(ts),p=n=>String(n).padStart(2,'0');return `${p(d.getDate())}.${p(d.getMonth()+1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;}
 document.getElementById('ban-duration-select').onchange=e=>{
-    const inp=document.getElementById('ban-custom-date');
-    const isCustom=e.target.value==='custom';
+    const inp=document.getElementById('ban-custom-date'),isCustom=e.target.value==='custom';
     inp.classList.toggle('hidden',!isCustom);
-    if(isCustom&&!inp.value){
-        const d=new Date(Date.now()+3600000),p=n=>String(n).padStart(2,'0');
-        inp.value=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-    }
+    if(isCustom&&!inp.value){const d=new Date(Date.now()+3600000),p=n=>String(n).padStart(2,'0');inp.value=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;}
 };
 async function issueHardwareBan(nick,dev,ip){
-    const durMs=parseInt(document.getElementById('ban-duration-select').value,10)||0;
-    const selVal=document.getElementById('ban-duration-select').value;
-    const reason=(document.getElementById('ban-reason-input').value||'').trim()||'Бан по железу / IP';
-    const nowTs=Date.now();
+    const durMs=parseInt(document.getElementById('ban-duration-select').value,10)||0,selVal=document.getElementById('ban-duration-select').value;
+    const reason=(document.getElementById('ban-reason-input').value||'').trim()||'Бан по железу / IP',nowTs=Date.now();
     let untilTs=durMs>0?(nowTs+durMs):0;
     if(selVal==='custom'){const raw=document.getElementById('ban-custom-date').value;if(raw)untilTs=new Date(raw).getTime();}
     const payload=JSON.stringify({name:nick,ts:nowTs,until:untilTs,reason});
@@ -1198,65 +1212,58 @@ async function issueHardwareBan(nick,dev,ip){
     if(ip&&ip!=='скрыт')await fetch(`${DB_URL}/ipBans/${ip.replace(/\./g,'_')}.json`,{method:'PUT',body:payload});
 }
 async function checkHwAndIpBan(){
-    if(isBanned||isAdminAuthed)return;
+    if(isBanned||isAdminAuthed)return false;
     try{
         const checks=[];
         if(myDeviceId&&myDeviceId!=='HW-UNKNOWN')checks.push(fetch(`${DB_URL}/hwBans/${myDeviceId}.json`).then(r=>r.json()));
         if(myPublicIp&&myPublicIp!=='определяется...'&&myPublicIp!=='скрыт')checks.push(fetch(`${DB_URL}/ipBans/${myPublicIp.replace(/\./g,'_')}.json`).then(r=>r.json()));
         const results=await Promise.all(checks);
-        for(const b of results){
-            if(b){
-                if(b.until&&b.until>0&&Date.now()>=b.until)continue;
-                triggerBanScreen(saveData.nickname||'Устройство ('+myDeviceId+')',b);
-                return true;
-            }
-        }
+        for(const b of results){if(b){if(b.until&&b.until>0&&Date.now()>=b.until)continue;triggerBanScreen(saveData.nickname||'Устройство ('+myDeviceId+')',b);return true;}}
     }catch(e){}
     return false;
 }
 async function issueBanToPlayer(nick,sKey){
+    if(adminRole==='junior'&&(nick===OWNER_NICK||nick==='cepera228'||nick==='серега228')){alert('Нельзя забанить Главного Администратора!');return;}
     const selVal=document.getElementById('ban-duration-select').value;
-    const reason=(document.getElementById('ban-reason-input').value||'').trim()||'Нарушение правил сервера';
-    const nowTs=Date.now();
+    const reason=(document.getElementById('ban-reason-input').value||'').trim()||'Нарушение правил сервера',nowTs=Date.now();
     let untilTs=0;
-    if(selVal==='custom'){
-        const raw=document.getElementById('ban-custom-date').value;
-        const parsed=raw?new Date(raw).getTime():0;
-        if(!parsed||parsed<=nowTs){alert('Выбери дату и время разбана в будущем!');return;}
-        untilTs=parsed;
-    }else{
-        const durMs=parseInt(selVal,10)||0;
-        untilTs=durMs>0?(nowTs+durMs):0;
-    }
+    if(selVal==='custom'){const raw=document.getElementById('ban-custom-date').value,parsed=raw?new Date(raw).getTime():0;if(!parsed||parsed<=nowTs){alert('Выбери дату и время разбана в будущем!');return;}untilTs=parsed;}
+    else{const durMs=parseInt(selVal,10)||0;untilTs=durMs>0?(nowTs+durMs):0;}
     await fetch(`${DB_URL}/bans/${sKey}.json`,{method:'PUT',body:JSON.stringify({name:nick,ts:nowTs,until:untilTs,reason})});
 }
 
-
 async function openAdminPanel(){
     gameRunning=false;hideAll();initAdminGiftDropdowns();document.getElementById('admin-status-msg').textContent='';adminScreen.classList.remove('hidden');
+    const isJr=adminRole==='junior';
+    document.querySelector('#admin-screen h3').textContent=isJr?'🛡️ ПАНЕЛЬ МЛАДШЕГО АДМИНИСТРАТОРА':'🛡️ АДМИН-ПАНЕЛЬ СЕРВЕРА';
+    const giftRows=document.querySelectorAll('#admin-screen .admin-gift-panel .admin-add-row');
+    if(giftRows[1])giftRows[1].classList.toggle('hidden',isJr);
+    if(giftRows[2])giftRows[2].classList.toggle('hidden',isJr);
+    const takeCoinsBtn=document.getElementById('btn-take-coins');if(takeCoinsBtn)takeCoinsBtn.classList.toggle('hidden',isJr);
+    const coinsInp=document.getElementById('gift-coins-input');if(isJr&&parseInt(coinsInp.value,10)>500)coinsInp.value='500';
+    const durSel=document.getElementById('ban-duration-select');
+    Array.from(durSel.options).forEach(opt=>{opt.hidden=isJr&&['2592000000','31536000000','0','custom'].includes(opt.value);});
+    if(isJr&&['2592000000','31536000000','0','custom'].includes(durSel.value))durSel.value='86400000';
     const listEl=document.getElementById('admin-players-list');listEl.innerHTML='Загрузка...';
     try{
         const [accs,hist,active,bans]=await Promise.all([fetch(`${DB_URL}/accounts.json`).then(r=>r.json()),fetch(`${DB_URL}/history.json`).then(r=>r.json()),fetch(`${DB_URL}/players.json`).then(r=>r.json()),fetch(`${DB_URL}/bans.json`).then(r=>r.json())]);
         const nowTs=Date.now(),onlineByName=new Map();
-        for(let id in (active||{})){const p=active[id];if(p&&nowTs-p.ts<20000&&p.name!==ADMIN_SECRET)onlineByName.set(p.name,{...p,pid:id});}
+        for(let id in (active||{})){const p=active[id];if(p&&nowTs-p.ts<20000&&p.name!==ADMIN_SECRET&&p.name!==MODER_SECRET)onlineByName.set(p.name,{...p,pid:id});}
         const allNames=new Set();onlineByName.forEach((_,n)=>allNames.add(n));
-        Object.values(accs||{}).forEach(a=>{if(a&&a.nickname&&a.nickname!==ADMIN_SECRET)allNames.add(a.nickname);});
-        Object.values(hist||{}).forEach(h=>{if(h&&h.name&&h.name!==ADMIN_SECRET)allNames.add(h.name);});
+        Object.values(accs||{}).forEach(a=>{if(a&&a.nickname&&a.nickname!==ADMIN_SECRET&&a.nickname!==MODER_SECRET)allNames.add(a.nickname);});
+        Object.values(hist||{}).forEach(h=>{if(h&&h.name&&h.name!==ADMIN_SECRET&&h.name!==MODER_SECRET)allNames.add(h.name);});
         cachedAdminRows=[];
         allNames.forEach(name=>{
             const sKey=toSafeKey(name),bObj=(bans||{})[sKey]||(bans||{})[name];
-            const banned=Boolean(bObj&&(!bObj.until||bObj.until>nowTs));
-            const onObj=onlineByName.get(name);
+            const banned=Boolean(bObj&&(!bObj.until||bObj.until>nowTs)),onObj=onlineByName.get(name),accObj=(accs||{})[sKey]||{};
             let roomLabel='Меню';if(onObj){if(onObj.room&&onObj.room.startsWith('hub_'))roomLabel='Хаб '+onObj.room.replace('hub_','');else if(onObj.room&&onObj.room.startsWith('lvl_'))roomLabel='Ур.'+onObj.room.replace('lvl_','');}
-            const accObj=(accs||{})[sKey]||{};
-cachedAdminRows.push({name,sKey,banned,ip:accObj.lastIp||'',dev:accObj.deviceId||'',isOnline:Boolean(onObj),onlineId:onObj?(onObj.oid||1):null,pid:onObj?onObj.pid:null,room:onObj?onObj.room:'menu',roomLabel,x:onObj?onObj.x:undefined,y:onObj?onObj.y:undefined});
+            cachedAdminRows.push({name,sKey,banned,ip:(onObj&&onObj.ip)||accObj.lastIp||'',dev:(onObj&&onObj.dev)||accObj.deviceId||'',isOnline:Boolean(onObj),onlineId:onObj?(onObj.oid||1):null,pid:onObj?onObj.pid:null,room:onObj?onObj.room:'menu',roomLabel,x:onObj?onObj.x:undefined,y:onObj?onObj.y:undefined});
         });
         cachedAdminRows.sort((a,b)=>(b.isOnline?1:0)-(a.isOnline?1:0));renderAdminFilteredList();
     }catch(e){listEl.innerHTML='Ошибка загрузки';}
 }
-document.getElementById('btn-manual-ban').onclick=async()=>{const inp=document.getElementById('ban-manual-input'),t=inp.value.trim();if(!t||t===ADMIN_SECRET)return;await issueBanToPlayer(t,toSafeKey(t));inp.value='';openAdminPanel();};
+document.getElementById('btn-manual-ban').onclick=async()=>{const inp=document.getElementById('ban-manual-input'),t=inp.value.trim();if(!t||t===ADMIN_SECRET||t===MODER_SECRET)return;await issueBanToPlayer(t,toSafeKey(t));inp.value='';openAdminPanel();};
 document.getElementById('btn-close-admin').onclick=()=>{if(isLoggedIn)openMenu();else{hideAll();authScreen.classList.remove('hidden');}};
-
 function triggerBanScreen(nick,banInfo=null){
     if(banInfo&&banInfo.until&&banInfo.until>0&&Date.now()>=banInfo.until){
         fetch(`${DB_URL}/bans/${toSafeKey(nick)}.json`,{method:'DELETE'}).catch(()=>{});
