@@ -85,12 +85,12 @@ canvas{display:block;width:100%;height:100%}
 .touch-btn.action-jump{border-color:rgba(0,255,102,.75);color:var(--green);background:rgba(0,255,102,.18);font-size:.85rem;width:86px;height:72px}
 .touch-btn.active{transform:scale(.92);background:rgba(0,243,255,.38)}
 
-.game-wrapper:fullscreen,.game-wrapper:-webkit-full-screen,.game-wrapper.pseudo-fs{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;max-width:none!important;border-radius:0!important;padding:4px!important;z-index:999!important;background:#05050a!important;display:flex!important;flex-direction:column!important;justify-content:space-between!important}
-.game-wrapper:fullscreen .hud,.game-wrapper:-webkit-full-screen .hud,.game-wrapper.pseudo-fs .hud{margin-bottom:4px!important;padding:4px 8px!important;font-size:.7rem!important;flex-shrink:0}
-.game-wrapper:fullscreen .canvas-container,.game-wrapper:-webkit-full-screen .canvas-container,.game-wrapper.pseudo-fs .canvas-container{flex:1!important;width:100%!important;height:auto!important;aspect-ratio:auto!important}
+.game-wrapper:fullscreen,.game-wrapper:-webkit-full-screen,.game-wrapper.pseudo-fs{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;max-width:none!important;border-radius:0!important;padding:4px!important;z-index:999!important;background:#05050a!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important}
+.game-wrapper:fullscreen .hud,.game-wrapper:-webkit-full-screen .hud,.game-wrapper.pseudo-fs .hud{position:fixed!important;top:6px!important;left:8px!important;right:8px!important;z-index:1010!important;margin:0!important;padding:4px 8px!important;font-size:.7rem!important}
+.game-wrapper:fullscreen .canvas-container,.game-wrapper:-webkit-full-screen .canvas-container,.game-wrapper.pseudo-fs .canvas-container{width:100%!important;height:100%!important;max-width:100vw!important;max-height:100dvh!important;aspect-ratio:auto!important;border:none!important}
 .game-wrapper:fullscreen .controls-bar,.game-wrapper:-webkit-full-screen .controls-bar,.game-wrapper.pseudo-fs .controls-bar{display:none!important}
-.game-wrapper:fullscreen .mobile-controls,.game-wrapper:-webkit-full-screen .mobile-controls,.game-wrapper.pseudo-fs .mobile-controls{display:flex!important;position:fixed!important;left:12px!important;right:12px!important;bottom:10px!important;width:auto!important;z-index:1005!important;pointer-events:none!important;margin:0!important}
-.game-wrapper:fullscreen .touch-btn,.game-wrapper:-webkit-full-screen .touch-btn,.game-wrapper.pseudo-fs .touch-btn{pointer-events:auto!important;background:rgba(6,10,20,.58)!important;backdrop-filter:blur(2px)}
+.game-wrapper:fullscreen .mobile-controls,.game-wrapper:-webkit-full-screen .mobile-controls,.game-wrapper.pseudo-fs .mobile-controls{display:flex!important;position:fixed!important;left:14px!important;right:14px!important;bottom:14px!important;width:auto!important;z-index:1020!important;pointer-events:none!important;margin:0!important;justify-content:space-between!important}
+.game-wrapper:fullscreen .touch-btn,.game-wrapper:-webkit-full-screen .touch-btn,.game-wrapper.pseudo-fs .touch-btn{pointer-events:auto!important;background:rgba(6,10,20,.65)!important;box-shadow:0 0 15px rgba(0,243,255,.35)!important}
 .chat-overlay{position:absolute;left:10px;bottom:10px;width:300px;max-width:65%;z-index:5;display:flex;flex-direction:column;gap:4px;pointer-events:auto}
 .chat-messages{max-height:92px;overflow-y:auto;background:rgba(6,8,16,.68);border:1px solid rgba(0,243,255,.22);border-radius:8px;padding:5px 8px;font-size:.72rem;display:flex;flex-direction:column;gap:3px;text-align:left}
 .chat-msg{line-height:1.25;word-break:break-word}
@@ -172,7 +172,6 @@ h1{font-size:1.35rem;letter-spacing:2px}
 .hud{font-size:.72rem;padding:5px 8px}
 .controls-bar{justify-content:flex-end;margin-top:6px}
 .mobile-controls{display:flex}
-.canvas-container{max-height:54dvh}
 .chat-overlay{width:175px;bottom:4px;left:4px}
 .shop-grid{grid-template-columns:repeat(3,1fr);max-height:190px}
 .chat-overlay{width:210px;bottom:6px;left:6px}
