@@ -1332,7 +1332,7 @@ function spawnParticles(x,y,color,count=10,speed=5){for(let i=0;i<count;i++){con
 function rectOverlap(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;}
 
 
-    if(player.jetpackTimer>0||activeCheats.fly){player.vy=-7.5;SFX.jet();return;}
+    if(player.jetpackTimer>0||activeCheats.fly){player.vy=-7.5;SFX.jet();return;
     if(player.isSliding){player.isSliding=false;player.y-=(player.normalH-player.slideH);player.h=player.normalH;}
     if(player.grounded){player.vy=JUMP_FORCE;player.grounded=false;player.jumpsLeft=maxJumps-1;SFX.jump();spawnParticles(player.x+player.w/2,player.y+player.h,levelTheme,8,3);}
     else if(player.wallDir!==0){player.vy=JUMP_FORCE*0.95;player.vx=-player.wallDir*8.2;player.facing=-player.wallDir;player.wallDir=0;player.jumpsLeft=Math.max(1,maxJumps-1);SFX.wallJump();spawnParticles(player.x+player.w/2,player.y+player.h/2,'#00ff66',10,4);}
