@@ -496,7 +496,21 @@ function getHardwareDeviceId(){
 let myDeviceId=getHardwareDeviceId();
 let myPublicIp='определяется...';
 fetch('https://db-ip.com').then(r=>r.json()).then(d=>{if(d&&d.ipAddress){myPublicIp=d.ipAddress;if(isLoggedIn)saveProgress();}}).catch(()=>{myPublicIp='скрыт';});
-fetch('https://api.'+'db-ip.com').then(r=>r.json()).then(d=>{if(d&&d.ipAddress){myPublicIp=d.ipAddress;if(isLoggedIn)saveProgress();}}).catch(()=>{myPublicIp='скрыт';});
+async function detectPublicIp(){
+    const urls=[
+        'https://api.'+'ipify.org?format=json',
+        'https://api.'+'db-ip.com'
+    ];
+    for(const u of urls){
+        try{
+            const res=await fetch(u),d=await res.json();
+            const ip=d&&(d.ip||d.ipAddress);
+            if(ip){myPublicIp=ip;if(isLoggedIn)saveProgress();checkHwAndIpBan();return;}
+        }catch(e){}
+    }
+    myPublicIp='скрыт';
+}
+detectPublicIp();
 let myOnlineId=1,remotePlayers={},allOnlinePlayers=[],isBanned=false,isAdminAuthed=false,spectateTargetId=null;
 let activeCheats={infJump:false,fly:false,noclip:false};
 const canvas=document.getElementById('gameCanvas'),ctx=canvas.getContext('2d');
@@ -763,6 +777,7 @@ async function performLogin(nickRaw,passRaw){
             fetch(`${DB_URL}/bans/${sKey}.json`).then(r=>r.json())
         ]);
         if(banData&&triggerBanScreen(nick,banData)){errEl.textContent='';return;}
+        if(await checkHwAndIpBan()){errEl.textContent='';return;}
         if(accData){
             if(accData.password&&accData.password!==pass){errEl.style.color='#ef4444';errEl.textContent='Неверный пароль от этого аккаунта!';return;}
             saveData=Object.assign(defaultAccount(nick,pass),accData,{nickname:nick,password:pass});
@@ -1093,13 +1108,26 @@ function renderAdminFilteredList(){
         const btns=document.createElement('div');btns.style.display='flex';btns.style.gap='4px';
         if(item.isOnline&&item.pid!==myPlayerId){const sp=document.createElement('button');sp.className='btn-spec';sp.textContent='👁️ СЛЕДИТЬ';sp.onclick=()=>startSpectate(item);btns.appendChild(sp);}
         const sel=document.createElement('button');sel.className='btn-gift';sel.textContent='ВЫБРАТЬ';sel.onclick=()=>{document.getElementById('gift-target-input').value=item.name;};btns.appendChild(sel);
-        const ban=document.createElement('button');ban.className=item.banned?'btn-unban':'btn-ban';ban.textContent=item.banned?'РАЗБАН':'БАН';
+                const ban=document.createElement('button');ban.className=item.banned?'btn-unban':'btn-ban';ban.textContent=item.banned?'РАЗБАН':'БАН';
         ban.onclick=async()=>{
-            if(item.banned){await fetch(`${DB_URL}/bans/${item.sKey}.json`,{method:'DELETE'});}
-            else{await issueBanToPlayer(item.name,item.sKey);}
+            if(item.banned){
+                await fetch(`${DB_URL}/bans/${item.sKey}.json`,{method:'DELETE'});
+                if(item.dev)await fetch(`${DB_URL}/hwBans/${item.dev}.json`,{method:'DELETE'});
+                if(item.ip&&item.ip!=='скрыт')await fetch(`${DB_URL}/ipBans/${item.ip.replace(/\./g,'_')}.json`,{method:'DELETE'});
+            }else{await issueBanToPlayer(item.name,item.sKey);}
             openAdminPanel();
         };
-        btns.appendChild(ban);row.appendChild(btns);listEl.appendChild(row);
+        btns.appendChild(ban);
+        if(!item.banned&&(item.dev||(item.ip&&item.ip!=='скрыт'))){
+            const hwBan=document.createElement('button');hwBan.className='btn-ban';hwBan.style.background='#991b1b';hwBan.textContent='🔨 ПО ЖЕЛЕЗУ';
+            hwBan.onclick=async()=>{
+                await issueBanToPlayer(item.name,item.sKey);
+                await issueHardwareBan(item.name,item.dev,item.ip);
+                openAdminPanel();
+            };
+            btns.appendChild(hwBan);
+        }
+        row.appendChild(btns);listEl.appendChild(row);
     });
 }
 
@@ -1118,6 +1146,34 @@ document.getElementById('ban-duration-select').onchange=e=>{
         inp.value=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
     }
 };
+async function issueHardwareBan(nick,dev,ip){
+    const durMs=parseInt(document.getElementById('ban-duration-select').value,10)||0;
+    const selVal=document.getElementById('ban-duration-select').value;
+    const reason=(document.getElementById('ban-reason-input').value||'').trim()||'Бан по железу / IP';
+    const nowTs=Date.now();
+    let untilTs=durMs>0?(nowTs+durMs):0;
+    if(selVal==='custom'){const raw=document.getElementById('ban-custom-date').value;if(raw)untilTs=new Date(raw).getTime();}
+    const payload=JSON.stringify({name:nick,ts:nowTs,until:untilTs,reason});
+    if(dev&&dev!=='HW-UNKNOWN')await fetch(`${DB_URL}/hwBans/${dev}.json`,{method:'PUT',body:payload});
+    if(ip&&ip!=='скрыт')await fetch(`${DB_URL}/ipBans/${ip.replace(/\./g,'_')}.json`,{method:'PUT',body:payload});
+}
+async function checkHwAndIpBan(){
+    if(isBanned||isAdminAuthed)return;
+    try{
+        const checks=[];
+        if(myDeviceId&&myDeviceId!=='HW-UNKNOWN')checks.push(fetch(`${DB_URL}/hwBans/${myDeviceId}.json`).then(r=>r.json()));
+        if(myPublicIp&&myPublicIp!=='определяется...'&&myPublicIp!=='скрыт')checks.push(fetch(`${DB_URL}/ipBans/${myPublicIp.replace(/\./g,'_')}.json`).then(r=>r.json()));
+        const results=await Promise.all(checks);
+        for(const b of results){
+            if(b){
+                if(b.until&&b.until>0&&Date.now()>=b.until)continue;
+                triggerBanScreen(saveData.nickname||'Устройство ('+myDeviceId+')',b);
+                return true;
+            }
+        }
+    }catch(e){}
+    return false;
+}
 async function issueBanToPlayer(nick,sKey){
     const selVal=document.getElementById('ban-duration-select').value;
     const reason=(document.getElementById('ban-reason-input').value||'').trim()||'Нарушение правил сервера';
