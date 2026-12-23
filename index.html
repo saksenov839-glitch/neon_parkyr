@@ -2545,6 +2545,104 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         prevWin();
     };
 })();
+// === ПАТЧ ДЛЯ АДМИНА И МОДЕРОВ: ПОДКИНУТЬ И ТЕЛЕПОРТ В ЗАЛЫ ХАБА ПРИ СЛЕЖКЕ ===
+(function initSpectateAdminTools() {
+    const stopBtn = document.getElementById('btn-stop-spec');
+    if (!stopBtn || document.getElementById('spec-admin-tools')) return;
+
+    // 1. Создаём панель кнопок рядом с кнопкой "Выйти из слежки"
+    const bar = document.createElement('div');
+    bar.id = 'spec-admin-tools';
+    bar.className = 'hidden';
+    bar.style.cssText = 'display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap';
+
+    function makeSpecBtn(label, borderCol, bgCol, textCol, onClick) {
+        const b = document.createElement('button');
+        b.className = 'btn-top';
+        b.textContent = label;
+        b.style.cssText = `border-color:${borderCol};background:${bgCol};color:${textCol};font-weight:800`;
+        b.onclick = () => onClick(b);
+        return b;
+    }
+
+    async function sendSpecCommand(payload, btnEl, doneText) {
+        const targetObj = spectateTargetId ? remotePlayers[spectateTargetId] : null;
+        const targetNick = (targetObj && targetObj.name) || spectateTargetNick;
+        if (!targetNick) return;
+        const origText = btnEl.textContent;
+        btnEl.textContent = '⏳...';
+        try {
+            const sKey = toSafeKey(targetNick);
+            await fetch(`${DB_URL}/adminCmds/${sKey}.json`, {
+                method: 'POST',
+                body: JSON.stringify({ ...payload, ts: Date.now() })
+            });
+            SFX.coin();
+            btnEl.textContent = doneText;
+            setTimeout(() => { btnEl.textContent = origText; }, 900);
+        } catch (e) {
+            btnEl.textContent = '❌ ОШИБКА';
+            setTimeout(() => { btnEl.textContent = origText; }, 900);
+        }
+    }
+
+    const btnToss = makeSpecBtn('⬆️ ПОДКИНУТЬ', '#00f3ff', 'rgba(0,243,255,.18)', '#00f3ff', (b) => {
+        sendSpecCommand({ cmd: 'toss' }, b, '✔ ПОДКИНУТ');
+    });
+    const btnHub1 = makeSpecBtn('🚪 ХАБ 1', '#00ff66', 'rgba(0,255,102,.15)', '#00ff66', (b) => {
+        sendSpecCommand({ cmd: 'tpHub', room: 1 }, b, '✔ В ХАБ 1');
+    });
+    const btnHub2 = makeSpecBtn('🚪 ХАБ 2', '#38bdf8', 'rgba(56,189,248,.15)', '#7dd3fc', (b) => {
+        sendSpecCommand({ cmd: 'tpHub', room: 2 }, b, '✔ В ХАБ 2');
+    });
+    const btnHub3 = makeSpecBtn('🚪 ХАБ 3', '#b537f2', 'rgba(181,55,242,.18)', '#e9d5ff', (b) => {
+        sendSpecCommand({ cmd: 'tpHub', room: 3 }, b, '✔ В ХАБ 3');
+    });
+    const btnHub4 = makeSpecBtn('🚪 ХАБ 4', '#ffd700', 'rgba(255,215,0,.15)', '#ffd700', (b) => {
+        sendSpecCommand({ cmd: 'tpHub', room: 4 }, b, '✔ В ХАБ 4');
+    });
+
+    bar.append(btnToss, btnHub1, btnHub2, btnHub3, btnHub4);
+    stopBtn.parentNode.insertBefore(bar, stopBtn.nextSibling);
+
+    // 2. Показываем кнопки только во время активной слежки
+    setInterval(() => {
+        if (spectateTargetId) bar.classList.remove('hidden');
+        else bar.classList.add('hidden');
+    }, 200);
+
+    // 3. Быстрый приём команд на стороне игрока (каждые 350 мс)
+    let checkingCmds = false;
+    setInterval(async () => {
+        if (checkingCmds || !isLoggedIn || isBanned || !saveData.nickname) return;
+        checkingCmds = true;
+        try {
+            const sKey = toSafeKey(saveData.nickname);
+            const cmds = await fetch(`${DB_URL}/adminCmds/${sKey}.json`).then(r => r.json());
+            if (cmds) {
+                await fetch(`${DB_URL}/adminCmds/${sKey}.json`, { method: 'DELETE' });
+                for (const id in cmds) {
+                    const c = cmds[id];
+                    if (!c) continue;
+                    if (c.cmd === 'toss') {
+                        if (player.isSliding) stopSlide();
+                        player.y -= 90; // вытаскиваем из блока вверх
+                        player.vy = -17.5; // подбрасываем на высоту ~2 прыжков
+                        player.grounded = false;
+                        player.jumpsLeft = 2;
+                        SFX.bounce();
+                        spawnParticles(player.x + player.w / 2, player.y + player.h, '#00f3ff', 28);
+                    } else if (c.cmd === 'tpHub') {
+                        const targetRoom = Math.min(4, Math.max(1, parseInt(c.room, 10) || 1));
+                        startHub(targetRoom, false, false);
+                        SFX.tp();
+                    }
+                }
+            }
+        } catch (e) {}
+        checkingCmds = false;
+    }, 350);
+})();
 </script>
 </body>
 </html>
