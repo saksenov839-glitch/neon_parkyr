@@ -2304,6 +2304,96 @@ document.getElementById('tab-skins').onclick=()=>{shopTab='skins';renderShop();}
 document.getElementById('tab-accs').onclick=()=>{shopTab='accs';renderShop();};
 
 updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
+// === СОФТ ГА: УСКОРЕНИЕ x1 - x10 (ВСТАВКА ОДНИМ БЛОКОМ В КОНЕЦ <script>) ===
+(function initGaSpeedSoft() {
+    window.gaSpeedMult = 1;
+
+    // 1. Вставляем меню x1-x10 и кнопку в строку читов админ-панели
+    const clearBtn = document.getElementById('btn-clear-cheats');
+    if (clearBtn && !document.getElementById('cheat-speed-select')) {
+        const sel = document.createElement('select');
+        sel.id = 'cheat-speed-select';
+        sel.className = 'admin-select';
+        sel.style.maxWidth = '118px';
+        for (let i = 1; i <= 10; i++) {
+            const opt = document.createElement('option');
+            opt.value = String(i);
+            opt.textContent = 'Скорость: x' + i;
+            sel.appendChild(opt);
+        }
+
+        const btn = document.createElement('button');
+        btn.id = 'btn-give-speed';
+        btn.className = 'btn-cheat';
+        btn.textContent = '⚡ СКОРОСТЬ';
+
+        clearBtn.parentNode.insertBefore(sel, clearBtn);
+        clearBtn.parentNode.insertBefore(btn, clearBtn);
+
+        btn.onclick = () => {
+            if (adminRole !== 'main') return;
+            const mult = Math.min(10, Math.max(1, parseInt(sel.value, 10) || 1));
+            const target = document.getElementById('gift-target-input').value.trim();
+            const st = document.getElementById('admin-status-msg');
+            if (!target || target === saveData.nickname) {
+                window.gaSpeedMult = mult;
+                updateCheatsHUD();
+                st.style.color = '#00ff66';
+                st.textContent = mult > 1 ? `✔ Включено ускорение x${mult} для себя!` : '✔ Скорость сброшена на стандартную (x1)';
+                SFX.win();
+            } else {
+                sendAdminGift(target, { type: 'cheat', cheat: 'speed', val: mult }, `Выдана скорость x${mult} игроку ${target}`);
+            }
+        };
+
+        const prevClear = clearBtn.onclick;
+        clearBtn.onclick = (e) => {
+            window.gaSpeedMult = 1;
+            sel.value = '1';
+            if (prevClear) prevClear.call(clearBtn, e);
+            updateCheatsHUD();
+        };
+    }
+
+    // 2. Добавляем плашку скорости в верхний HUD
+    const origHud = updateCheatsHUD;
+    updateCheatsHUD = function() {
+        if (activeCheats.speedMult && activeCheats.speedMult > 1) {
+            window.gaSpeedMult = activeCheats.speedMult;
+        } else if (activeCheats.speedMult === 1 && !activeCheats.infJump && !activeCheats.fly && !activeCheats.noclip) {
+            window.gaSpeedMult = 1;
+        }
+        origHud();
+        if (window.gaSpeedMult > 1) {
+            const cur = cheatsListHudEl.textContent;
+            cheatsListHudEl.textContent = cur ? `${cur} • СКОРОСТЬ x${window.gaSpeedMult}` : `СКОРОСТЬ x${window.gaSpeedMult}`;
+            cheatsHudEl.classList.remove('hidden');
+        }
+    };
+
+    // 3. Применяем множитель скорости к движению без правки функции update()
+    const origUpdate = update;
+    update = function(now) {
+        const m = window.gaSpeedMult || 1;
+        const prevX = player.x;
+        origUpdate(now);
+        if (m > 1 && gameRunning && !spectateTargetId) {
+            const dx = player.x - prevX;
+            if (dx !== 0) {
+                const extraDx = dx * (m - 1);
+                player.x += extraDx;
+                if (!activeCheats.noclip) {
+                    for (let pl of allSolidPlats()) {
+                        if (checkAABB(player, pl)) {
+                            player.x = dx > 0 ? pl.x - player.w : pl.x + pl.w;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    };
+})();
 </script>
 </body>
 </html>
