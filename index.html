@@ -2703,6 +2703,13 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
             pollingSpecCmds = false;
         }, 350);
     }
+    // Принудительно перепривязываем кнопки меню к обновлённым функциям!
+    document.getElementById('btn-goto-levels').onclick = openLevels;
+    document.getElementById('btn-join-event').onclick = () => {
+        const ev = getEventCycleState();
+        if (ev.type === 'lava') startEventLava();
+        else startEventMonster();
+    };
 })();
 </script>
 </body>
