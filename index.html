@@ -2714,6 +2714,19 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         }
     };
 })();
+// === ПАТЧ КАМЕРЫ ДЛЯ "ПОЛ - ЭТО ЛАВА" (СЛЕЖКА ДО САМОГО ВЕРХА БАШНИ) ===
+(function fixLavaCameraFollow() {
+    const prevUpdateCam = update;
+    update = function(now) {
+        prevUpdateCam(now);
+        if (gameRunning && gameMode === 'event_lava' && !spectateTargetId) {
+            const targetCamY = player.y - canvas.height * 0.55;
+            cameraY += (targetCamY - cameraY) * 0.25;
+            if (cameraY < -1150) cameraY = -1150;
+            if (cameraY > 360) cameraY = 360;
+        }
+    };
+})();
 </script>
 </body>
 </html>
