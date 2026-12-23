@@ -2727,6 +2727,27 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         }
     };
 })();
+// === ПАТЧ ТАЙМЕРА ИВЕНТОВ: НАЗВАНИЕ СЛЕДУЮЩЕГО ИВЕНТА ВСЕГДА СОВПАДАЕТ С ЗАПУСКОМ ===
+(function fixEventNextNameSync() {
+    getEventCycleState = function() {
+        const now = Date.now();
+        const cycleMs = 10 * 60 * 1000; // 10 минут
+        const activeWindowMs = 90 * 1000; // 1.5 минуты на вход
+        const slot = Math.floor(now / cycleMs);
+        const elapsed = now % cycleMs;
+        const isOpen = elapsed < activeWindowMs;
+        // Если вход уже открыт — берём текущий slot, а если ждём следующего — берём (slot + 1)!
+        const targetSlot = isOpen ? slot : (slot + 1);
+        const type = (targetSlot % 2 === 0) ? 'lava' : 'monster';
+        return {
+            slot,
+            type,
+            isOpen,
+            msUntilNext: cycleMs - elapsed,
+            msLeftToJoin: activeWindowMs - elapsed
+        };
+    };
+})();
 </script>
 </body>
 </html>
