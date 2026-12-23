@@ -2748,6 +2748,294 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         };
     };
 })();
+// === ЕДИНЫЙ СБОРНЫЙ ПАТЧ (ВСТАВКА ОДНИМ КУСКОМ В КОНЕЦ <script>) ===
+(function applyAllLatestFixes() {
+    // 1. БАЛАНС 10 БОССОВ (3..12 HP, ОГОНЬ 1.4с..0.9с) + ФИНАЛЬНЫЙ БОСС (1 HP, 0.3с)
+    const NEW_BOSS_HP = [0, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    const prevStartBoss = startBossFight;
+    startBossFight = function(bossIdx, keepSpec = false) {
+        prevStartBoss(bossIdx, keepSpec);
+        if (!boss) return;
+        if (boss.isFinal || bossIdx === 11) {
+            boss.hp = 1;
+            boss.maxHp = 1;
+            boss.fireRate = 18; // 0.3 сек
+            modeHud.innerHTML = `АРЕНА: <span>👑 ФИНАЛЬНЫЙ БОСС (1 HP • ОГОНЬ 0.3с)</span>`;
+        } else if (bossIdx >= 1 && bossIdx <= 10) {
+            const hp = NEW_BOSS_HP[bossIdx];
+            boss.hp = hp;
+            boss.maxHp = hp;
+            boss.fireRate = Math.max(54, 87 - bossIdx * 3); // от 1.4с до 0.9с
+            modeHud.innerHTML = `АРЕНА: <span>☠️ БОСС ${bossIdx} / 10 (HP: ${boss.hp}/${boss.maxHp})</span>`;
+        }
+    };
+
+    const prevOpenLevels = openLevels;
+    openLevels = function() {
+        prevOpenLevels();
+        const cards = document.querySelectorAll('#levels-grid .lvl-card');
+        cards.forEach(card => {
+            const titleEl = card.querySelector('.lvl-num');
+            const stEl = card.querySelector('.lvl-status');
+            if (!titleEl || !stEl) return;
+            if (titleEl.textContent.startsWith('БОСС ')) {
+                const num = parseInt(titleEl.textContent.replace('БОСС ', ''), 10);
+                if (num >= 1 && num <= 10 && stEl.textContent.includes('HP')) {
+                    stEl.textContent = `${NEW_BOSS_HP[num]} HP • В БОЙ`;
+                }
+            } else if (titleEl.textContent.includes('ФИНАЛЬНЫЙ БОСС') && stEl.textContent.includes('СЕК')) {
+                stEl.textContent = 'ОГОНЬ РАЗ В 0.3 СЕК (1 HP) — В БОЙ!';
+            }
+        });
+    };
+
+    // 2. СИНХРОНИЗАЦИЯ ТАЙМЕРА ИВЕНТОВ (СЛЕДУЮЩИЙ ИВЕНТ ВСЕГДА СОВПАДАЕТ С ЗАПУСКОМ)
+    if (typeof getEventCycleState === 'function') {
+        getEventCycleState = function() {
+            const now = Date.now();
+            const cycleMs = 10 * 60 * 1000;
+            const activeWindowMs = 90 * 1000;
+            const slot = Math.floor(now / cycleMs);
+            const elapsed = now % cycleMs;
+            const isOpen = elapsed < activeWindowMs;
+            const targetSlot = isOpen ? slot : (slot + 1);
+            const type = (targetSlot % 2 === 0) ? 'lava' : 'monster';
+            return { slot, type, isOpen, msUntilNext: cycleMs - elapsed, msLeftToJoin: activeWindowMs - elapsed };
+        };
+    }
+
+    // 3. НАГРАДА 1000 МОНЕТ В "ПОЛ - ЭТО ЛАВА"
+    const prevHandleWin = handleWin;
+    handleWin = function() {
+        if (gameMode === 'event_lava' && gameRunning && !spectateTargetId) {
+            gameRunning = false;
+            SFX.win();
+            spawnParticles(player.x + player.w / 2, player.y + player.h / 2, '#ffd700', 50);
+            const ev = getEventCycleState();
+            const reward = (lastClaimedEventSlot === ev.slot) ? 100 : 1000;
+            lastClaimedEventSlot = ev.slot;
+            saveData.coins += reward;
+            saveProgress();
+            endTitle.textContent = '🔥 ПОЛ — ЭТО ЛАВА (ХАРД) ПРОЙДЕН!';
+            endTitle.style.color = '#ffd700';
+            endDesc.textContent = `Безумное выживание! Награда увеличена вдвое: +${reward} 🪙`;
+            btnEndPrimary.textContent = 'В ХАБ';
+            btnEndPrimary.onclick = () => startHub(1, false, false);
+            endScreen.classList.remove('hidden');
+            return;
+        }
+        prevHandleWin();
+    };
+
+    // 4. СОФТ ГА: УСКОРЕНИЕ x1 - x10
+    window.gaSpeedMult = 1;
+    const clearBtn = document.getElementById('btn-clear-cheats');
+    if (clearBtn && !document.getElementById('cheat-speed-select')) {
+        const sel = document.createElement('select');
+        sel.id = 'cheat-speed-select';
+        sel.className = 'admin-select';
+        sel.style.maxWidth = '118px';
+        for (let i = 1; i <= 10; i++) {
+            const opt = document.createElement('option');
+            opt.value = String(i);
+            opt.textContent = 'Скорость: x' + i;
+            sel.appendChild(opt);
+        }
+        const btn = document.createElement('button');
+        btn.id = 'btn-give-speed';
+        btn.className = 'btn-cheat';
+        btn.textContent = '⚡ СКОРОСТЬ';
+        clearBtn.parentNode.insertBefore(sel, clearBtn);
+        clearBtn.parentNode.insertBefore(btn, clearBtn);
+
+        btn.onclick = () => {
+            if (adminRole !== 'main') return;
+            const mult = Math.min(10, Math.max(1, parseInt(sel.value, 10) || 1));
+            const target = document.getElementById('gift-target-input').value.trim();
+            const st = document.getElementById('admin-status-msg');
+            if (!target || target === saveData.nickname) {
+                window.gaSpeedMult = mult;
+                updateCheatsHUD();
+                st.style.color = '#00ff66';
+                st.textContent = mult > 1 ? `✔ Включено ускорение x${mult} для себя!` : '✔ Скорость сброшена на x1';
+                SFX.win();
+            } else {
+                sendAdminGift(target, { type: 'cheat', cheat: 'speed', val: mult }, `Выдана скорость x${mult} игроку ${target}`);
+            }
+        };
+
+        const prevClear = clearBtn.onclick;
+        clearBtn.onclick = (e) => {
+            window.gaSpeedMult = 1;
+            sel.value = '1';
+            if (prevClear) prevClear.call(clearBtn, e);
+            updateCheatsHUD();
+        };
+    }
+
+    const origHud = updateCheatsHUD;
+    updateCheatsHUD = function() {
+        if (activeCheats.speedMult && activeCheats.speedMult > 1) window.gaSpeedMult = activeCheats.speedMult;
+        else if (activeCheats.speedMult === 1 && !activeCheats.infJump && !activeCheats.fly && !activeCheats.noclip) window.gaSpeedMult = 1;
+        origHud();
+        if (window.gaSpeedMult > 1) {
+            const cur = cheatsListHudEl.textContent;
+            cheatsListHudEl.textContent = cur ? `${cur} • СКОРОСТЬ x${window.gaSpeedMult}` : `СКОРОСТЬ x${window.gaSpeedMult}`;
+            cheatsHudEl.classList.remove('hidden');
+        }
+    };
+
+    // 5. ОБЩИЙ UPDATE: КАМЕРА ЛАВЫ ДО ВЕРХА + КОЛЛИЗИЯ ПУЛЬ/БОССА + СКОРОСТЬ ГА
+    const baseUpdate = update;
+    update = function(now) {
+        const m = window.gaSpeedMult || 1;
+        const prevX = player.x;
+        baseUpdate(now);
+
+        // Применение скорости ГА
+        if (m > 1 && gameRunning && !spectateTargetId) {
+            const dx = player.x - prevX;
+            if (dx !== 0) {
+                player.x += dx * (m - 1);
+                if (!activeCheats.noclip) {
+                    for (let pl of allSolidPlats()) {
+                        if (checkAABB(player, pl)) {
+                            player.x = dx > 0 ? pl.x - player.w : pl.x + pl.w;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!gameRunning) return;
+
+        // Постоянная слежка камеры за игроком на всех 9 этажах в "Пол - это лава"
+        if (gameMode === 'event_lava' && !spectateTargetId) {
+            const targetCamY = player.y - canvas.height * 0.55;
+            cameraY += (targetCamY - cameraY) * 0.25;
+            if (cameraY < -1150) cameraY = -1150;
+            if (cameraY > 360) cameraY = 360;
+        }
+
+        // Коллизия стен арены для босса и уничтожение пуль о платформы
+        if (boss && boss.aimed) {
+            if (boss.x < 36) boss.x = 36;
+            if (boss.x + boss.w > 884) boss.x = 884 - boss.w;
+            if (boss.y < 10) boss.y = 10;
+            if (boss.y + boss.h > 385) boss.y = 385 - boss.h;
+        }
+        if (hazards && hazards.length > 0) {
+            const solids = allSolidPlats();
+            for (let i = hazards.length - 1; i >= 0; i--) {
+                const hz = hazards[i];
+                if (hz && (hz.vx || hz.vy)) {
+                    for (let pl of solids) {
+                        if (checkAABB(hz, pl)) {
+                            spawnParticles(hz.x + hz.w / 2, hz.y + hz.h / 2, '#ff007f', 8);
+                            hazards.splice(i, 1);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    };
+
+    // 6. КНОПКИ СЛЕЖКИ ДЛЯ АДМИНА И МОДЕРОВ: ПОДКИНУТЬ И ТЕЛЕПОРТ В ХАБ 1-4 (ЧЕРЕЗ /gifts/)
+    const stopBtn = document.getElementById('btn-stop-spec');
+    if (stopBtn && !document.getElementById('spec-admin-tools')) {
+        const bar = document.createElement('div');
+        bar.id = 'spec-admin-tools';
+        bar.className = 'hidden';
+        bar.style.cssText = 'display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap';
+
+        function makeSpecBtn(label, borderCol, bgCol, textCol, onClick) {
+            const b = document.createElement('button');
+            b.className = 'btn-top';
+            b.textContent = label;
+            b.style.cssText = `border-color:${borderCol};background:${bgCol};color:${textCol};font-weight:800`;
+            b.dataset.orig = label;
+            b.onclick = () => onClick(b);
+            return b;
+        }
+
+        function getTargetNick() {
+            const fromRemote = spectateTargetId && remotePlayers[spectateTargetId] ? remotePlayers[spectateTargetId].name : '';
+            const fromOnline = spectateTargetId ? (allOnlinePlayers.find(p => p.pid === spectateTargetId) || {}).name : '';
+            return (fromRemote || fromOnline || spectateTargetNick || '').trim();
+        }
+
+        async function sendSpecCommand(payload, btnEl, doneText) {
+            const targetNick = getTargetNick();
+            if (!targetNick) {
+                btnEl.textContent = '⚠️ НЕТ ЦЕЛИ';
+                setTimeout(() => { btnEl.textContent = btnEl.dataset.orig; }, 900);
+                return;
+            }
+            btnEl.textContent = '⏳...';
+            try {
+                const sKey = toSafeKey(targetNick);
+                const res = await fetch(`${DB_URL}/gifts/${sKey}.json`, {
+                    method: 'POST',
+                    body: JSON.stringify({ ...payload, ts: Date.now() })
+                });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                SFX.coin();
+                btnEl.textContent = doneText;
+                setTimeout(() => { btnEl.textContent = btnEl.dataset.orig; }, 900);
+            } catch (e) {
+                btnEl.textContent = '❌ ОШИБКА';
+                setTimeout(() => { btnEl.textContent = btnEl.dataset.orig; }, 1100);
+            }
+        }
+
+        bar.append(
+            makeSpecBtn('⬆️ ПОДКИНУТЬ', '#00f3ff', 'rgba(0,243,255,.18)', '#00f3ff', b => sendSpecCommand({ type: 'specCmd', cmd: 'toss' }, b, '✔ ПОДКИНУТ')),
+            makeSpecBtn('🚪 ХАБ 1', '#00ff66', 'rgba(0,255,102,.15)', '#00ff66', b => sendSpecCommand({ type: 'specCmd', cmd: 'tpHub', room: 1 }, b, '✔ В ХАБ 1')),
+            makeSpecBtn('🚪 ХАБ 2', '#38bdf8', 'rgba(56,189,248,.15)', '#7dd3fc', b => sendSpecCommand({ type: 'specCmd', cmd: 'tpHub', room: 2 }, b, '✔ В ХАБ 2')),
+            makeSpecBtn('🚪 ХАБ 3', '#b537f2', 'rgba(181,55,242,.18)', '#e9d5ff', b => sendSpecCommand({ type: 'specCmd', cmd: 'tpHub', room: 3 }, b, '✔ В ХАБ 3')),
+            makeSpecBtn('🚪 ХАБ 4', '#ffd700', 'rgba(255,215,0,.15)', '#ffd700', b => sendSpecCommand({ type: 'specCmd', cmd: 'tpHub', room: 4 }, b, '✔ В ХАБ 4'))
+        );
+        stopBtn.parentNode.insertBefore(bar, stopBtn.nextSibling);
+
+        setInterval(() => {
+            if (spectateTargetId) bar.classList.remove('hidden');
+            else bar.classList.add('hidden');
+        }, 200);
+
+        let pollingSpecCmds = false;
+        setInterval(async () => {
+            if (pollingSpecCmds || !isLoggedIn || isBanned || !saveData.nickname) return;
+            pollingSpecCmds = true;
+            try {
+                const sKey = toSafeKey(saveData.nickname);
+                const gifts = await fetch(`${DB_URL}/gifts/${sKey}.json`).then(r => r.json());
+                if (gifts) {
+                    const specKeys = Object.keys(gifts).filter(k => gifts[k] && gifts[k].type === 'specCmd');
+                    for (const k of specKeys) {
+                        const c = gifts[k];
+                        await fetch(`${DB_URL}/gifts/${sKey}/${k}.json`, { method: 'DELETE' });
+                        if (c.cmd === 'toss') {
+                            if (player.isSliding) stopSlide();
+                            player.y -= 95;
+                            player.vy = -18.5;
+                            player.grounded = false;
+                            player.jumpsLeft = 2;
+                            SFX.bounce();
+                            spawnParticles(player.x + player.w / 2, player.y + player.h, '#00f3ff', 30);
+                        } else if (c.cmd === 'tpHub') {
+                            const rNum = Math.min(4, Math.max(1, parseInt(c.room, 10) || 1));
+                            startHub(rNum, false, false);
+                            SFX.tp();
+                        }
+                    }
+                }
+            } catch (e) {}
+            pollingSpecCmds = false;
+        }, 350);
+    }
+})();
 </script>
 </body>
 </html>
