@@ -3036,6 +3036,390 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         }, 350);
     }
 })();
+// === ПОЛНЫЙ СБОРНЫЙ ПАТЧ: 100 УРОВНЕЙ + 10 БОССОВ + ФИНАЛКА + ХАРД ЛАВА 1000 + СЛЕЖКА + СКОРОСТЬ ГА ===
+(function applyEverythingAtOnce() {
+    // 1. СИНХРОНИЗАЦИЯ ТАЙМЕРА ИВЕНТОВ
+    if (typeof getEventCycleState === 'function') {
+        getEventCycleState = function() {
+            const now = Date.now(), cycleMs = 10 * 60 * 1000, activeWindowMs = 90 * 1000;
+            const slot = Math.floor(now / cycleMs), elapsed = now % cycleMs, isOpen = elapsed < activeWindowMs;
+            const targetSlot = isOpen ? slot : (slot + 1);
+            const type = (targetSlot % 2 === 0) ? 'lava' : 'monster';
+            return { slot, type, isOpen, msUntilNext: cycleMs - elapsed, msLeftToJoin: activeWindowMs - elapsed };
+        };
+    }
+
+    // 2. ХАРДКОРНЫЙ "ПОЛ - ЭТО ЛАВА" (9 ЭТАЖЕЙ + ИСЧЕЗАЮЩИЕ БЛОКИ + ЛАЗЕРЫ)
+    if (typeof startEventLava === 'function') {
+        startEventLava = function() {
+            if (isBanned || !isLoggedIn) return;
+            stopSpectate(false); initAudio(); gameMode = 'event_lava'; levelTheme = '#ff6b00';
+            boss = null; goal = null; monsterBot = null;
+            hubPanels = []; hubPortals = []; hubRoomPortals = []; hubCrystals = []; hubMiningNodes = []; hubChest = null;
+            coins = []; boostPads = []; portals = []; magnets = []; jetpacks = [];
+            platforms = [
+                {x: 0, y: 400, w: 1400, h: 200}, {x: 0, y: -1150, w: 24, h: 1570}, {x: 1376, y: -1150, w: 24, h: 1570},
+                {x: 110, y: 295, w: 160, h: 18}, {x: 620, y: 280, w: 160, h: 18}, {x: 1120, y: 295, w: 160, h: 18}, {x: 340, y: 175, w: 150, h: 18}, {x: 880, y: 175, w: 150, h: 18},
+                {x: 130, y: 55, w: 145, h: 18}, {x: 610, y: 45, w: 150, h: 18}, {x: 1090, y: 55, w: 145, h: 18}, {x: 360, y: -75, w: 140, h: 18}, {x: 860, y: -75, w: 140, h: 18},
+                {x: 150, y: -210, w: 135, h: 18}, {x: 630, y: -225, w: 135, h: 18}, {x: 1080, y: -210, w: 135, h: 18}, {x: 370, y: -355, w: 130, h: 18}, {x: 870, y: -355, w: 130, h: 18},
+                {x: 170, y: -495, w: 125, h: 18}, {x: 640, y: -510, w: 125, h: 18}, {x: 1060, y: -495, w: 125, h: 18}, {x: 380, y: -640, w: 120, h: 18}, {x: 860, y: -640, w: 120, h: 18},
+                {x: 240, y: -790, w: 115, h: 18}, {x: 635, y: -810, w: 120, h: 18}, {x: 1010, y: -790, w: 115, h: 18}, {x: 440, y: -935, w: 110, h: 18}, {x: 820, y: -935, w: 110, h: 18}
+            ];
+            fallingPlats = [
+                {x: 370, y: 290, w: 135, h: 20, state: 'idle', timer: 0}, {x: 870, y: 290, w: 135, h: 20, state: 'idle', timer: 0}, {x: 615, y: 165, w: 130, h: 20, state: 'idle', timer: 0},
+                {x: 375, y: 50, w: 125, h: 20, state: 'idle', timer: 0}, {x: 865, y: 50, w: 125, h: 20, state: 'idle', timer: 0}, {x: 620, y: -80, w: 125, h: 20, state: 'idle', timer: 0},
+                {x: 375, y: -215, w: 120, h: 20, state: 'idle', timer: 0}, {x: 875, y: -215, w: 120, h: 20, state: 'idle', timer: 0}, {x: 625, y: -360, w: 115, h: 20, state: 'idle', timer: 0},
+                {x: 380, y: -500, w: 115, h: 20, state: 'idle', timer: 0}, {x: 865, y: -500, w: 115, h: 20, state: 'idle', timer: 0}, {x: 625, y: -650, w: 110, h: 20, state: 'idle', timer: 0}, {x: 625, y: -935, w: 120, h: 20, state: 'idle', timer: 0}
+            ];
+            movingPlats = [
+                {x: 240, y: -140, sx: 240, sy: -140, w: 115, h: 18, dx: 150, dy: 0, spd: 0.0028, phase: 0, vx: 0, vy: 0},
+                {x: 920, y: -425, sx: 920, sy: -425, w: 115, h: 18, dx: 150, dy: 0, spd: 0.0031, phase: 1.5, vx: 0, vy: 0},
+                {x: 420, y: -715, sx: 420, sy: -715, w: 110, h: 18, dx: 180, dy: 0, spd: 0.0034, phase: 0.7, vx: 0, vy: 0}
+            ];
+            hazards = [
+                {x: 660, y: -241, w: 42, h: 16, blink: true, phase: 0}, {x: 405, y: -656, w: 42, h: 16, blink: true, phase: 1},
+                {x: 885, y: -656, w: 42, h: 16, blink: true, phase: 0.5}, {x: 670, y: -826, w: 46, h: 16, blink: true, phase: 1.2}
+            ];
+            bouncePads = [{x: 290, y: 390, w: 44, h: 10}, {x: 1040, y: 390, w: 44, h: 10}, {x: 665, y: 35, w: 42, h: 10}, {x: 665, y: -520, w: 42, h: 10}];
+            eventLavaY = 470; eventTimerFrames = 50 * 60;
+            resetPlayer(180, 320); hideAll(); chatOverlay.classList.remove('hidden');
+            modeHud.innerHTML = `🔥 ПОЛ — ЭТО ЛАВА (ХАРД): <span id="ev-live-hud">50с</span>`;
+            gameRunning = true; syncOnlineLoop();
+        };
+    }
+
+    // 3. ГЕНЕРАТОР 100 НОВЫХ РАЗНООБРАЗНЫХ УРОВНЕЙ
+    buildLevelData = function(lvl) {
+        let seed = lvl * 31337 + 4242;
+        const rand = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+        const themes = ['#00f3ff','#00ff66','#b537f2','#38bdf8','#f472b6','#ff6b00','#a855f7','#ff007f','#facc15','#ef4444','#2dd4bf','#818cf8','#fb923c','#a3e635'];
+        const theme = themes[(lvl - 1) % themes.length];
+        const p = [{x: 0, y: 380, w: 420, h: 600}], mp = [], fp = [], h = [], c = [], b = [], bo = [], po = [], m = [], jp = [];
+        if (lvl % 3 === 0) m.push({x: 310, y: 335, taken: false});
+        const diff = Math.min(1.0, lvl / 100), sections = 6 + Math.min(18, Math.floor(lvl * 0.22));
+        let curX = 420, curY = 380; const biome = lvl % 5;
+
+        for (let i = 0; i < sections; i++) {
+            const gap = Math.floor(95 + diff * 45 + rand() * (70 + diff * 45));
+            curX += gap; curY = Math.max(115, Math.min(410, curY + (rand() - 0.5) * 165));
+            if (rand() < 0.45) c.push({x: curX - Math.floor(gap / 2), y: curY - 48, taken: false});
+            const pool = ['elevator_gap','triple_fall','double_slide','laser_stairs','portal_maze','bounce_canyon','wall_chimney','jetpack_run','speed_ramp','pendulum_bridge','spike_alley','sky_islands'];
+            if (biome === 1) pool.push('elevator_gap', 'pendulum_bridge');
+            else if (biome === 2) pool.push('double_slide', 'speed_ramp');
+            else if (biome === 3) pool.push('bounce_canyon', 'wall_chimney');
+            else if (biome === 4) pool.push('portal_maze', 'triple_fall');
+            const pick = pool[Math.floor(rand() * pool.length)];
+
+            if (pick === 'elevator_gap') {
+                p.push({x: curX, y: curY, w: 170, h: 600}); curX += 210;
+                mp.push({x: curX, y: curY - 20, sx: curX, sy: curY - 20, w: 120, h: 18, dx: 0, dy: 95 + Math.floor(diff * 40), spd: 0.0024 + diff * 0.001, phase: rand() * 6, vx: 0, vy: 0});
+                c.push({x: curX + 60, y: curY - 75, taken: false}); curX += 180;
+                const nextY = Math.max(120, curY - 75); p.push({x: curX, y: nextY, w: 200, h: 600}); curY = nextY; curX += 200;
+            } else if (pick === 'triple_fall') {
+                const cnt = 3 + (diff > 0.5 ? 1 : 0);
+                for (let k = 0; k < cnt; k++) { const fy = curY + Math.sin(k * 1.3) * 28; fp.push({x: curX, y: fy, w: 115, h: 20, state: 'idle', timer: 0}); if (k % 2 === 1) c.push({x: curX + 55, y: fy - 42, taken: false}); curX += 195; }
+            } else if (pick === 'double_slide') {
+                const w = 480; p.push({x: curX, y: curY, w, h: 600}); p.push({x: curX + 95, y: curY - 155, w: 85, h: 130}); c.push({x: curX + 135, y: curY - 16, taken: false});
+                h.push({x: curX + 230, y: curY - 16, w: 38, h: 16, blink: true, phase: rand() * 4}); p.push({x: curX + 310, y: curY - 155, w: 85, h: 130}); c.push({x: curX + 350, y: curY - 16, taken: false}); curX += w;
+            } else if (pick === 'laser_stairs') {
+                for (let s = 0; s < 3; s++) { const sy = Math.max(115, curY - s * 48); p.push({x: curX, y: sy, w: 185, h: 600}); if (s > 0) h.push({x: curX + 75, y: sy - 16, w: 36, h: 16, blink: s % 2 === 1, phase: s * 1.1}); c.push({x: curX + 92, y: sy - 52, taken: false}); curX += 245; curY = sy; }
+            } else if (pick === 'portal_maze') {
+                p.push({x: curX, y: curY, w: 200, h: 600}); const inP = {x: curX + 135, y: curY - 64, w: 26, h: 64, tx: 0, ty: 0, color: '#00f3ff'}; curX += 420;
+                const highY = Math.max(115, curY - 120); p.push({x: curX, y: highY, w: 250, h: 600}); const outP = {x: curX + 25, y: highY - 64, w: 26, h: 64, tx: null, ty: null, color: '#b537f2'};
+                inP.tx = outP.x + 34; inP.ty = outP.y + 8; po.push(inP, outP); h.push({x: curX + 160, y: highY - 16, w: 40, h: 16, blink: true, phase: 0.7}); curY = highY; curX += 250;
+            } else if (pick === 'bounce_canyon') {
+                p.push({x: curX, y: curY, w: 190, h: 600}); b.push({x: curX + 125, y: curY - 10, w: 46, h: 10}); const topY = Math.max(105, curY - 165); c.push({x: curX + 148, y: curY - 115, taken: false}); curX += 300;
+                fp.push({x: curX, y: topY, w: 130, h: 20, state: 'idle', timer: 0}); curX += 210; p.push({x: curX, y: topY + 20, w: 210, h: 600}); curY = topY + 20; curX += 210;
+            } else if (pick === 'wall_chimney') {
+                const pitW = 310, pitDepth = 360, pitBot = curY + pitDepth; p.push({x: curX - 22, y: curY, w: 22, h: pitDepth + 50}, {x: curX - 22, y: pitBot, w: pitW + 44, h: 70});
+                h.push({x: curX + 115, y: pitBot - 16, w: 60, h: 16, blink: false, phase: 0}); p.push({x: curX + 25, y: pitBot - 95, w: 85, h: 18}, {x: curX + 195, y: pitBot - 190, w: 85, h: 18}, {x: curX + 30, y: pitBot - 285, w: 85, h: 18});
+                c.push({x: curX + 235, y: pitBot - 225, taken: false}); curX += pitW; const outY = Math.max(140, curY - 25); p.push({x: curX, y: outY, w: 220, h: pitDepth + 120}); curY = outY; curX += 220;
+            } else if (pick === 'jetpack_run') {
+                p.push({x: curX, y: curY, w: 210, h: 600}); jp.push({x: curX + 135, y: curY - 44, taken: false}); curX += 340;
+                p.push({x: curX, y: curY + 45, w: 520, h: 600}); h.push({x: curX + 90, y: curY + 29, w: 70, h: 16, blink: false, phase: 0}, {x: curX + 290, y: curY + 29, w: 70, h: 16, blink: true, phase: 1}); curY += 45; curX += 520;
+            } else if (pick === 'speed_ramp') {
+                p.push({x: curX, y: curY, w: 240, h: 600}); bo.push({x: curX + 155, y: curY - 8, w: 64, h: 8}); curX += 445;
+                p.push({x: curX, y: curY + 15, w: 260, h: 600}); c.push({x: curX - 110, y: curY - 35, taken: false}); if (diff > 0.35) h.push({x: curX + 165, y: curY - 1, w: 38, h: 16, blink: true, phase: 0.4}); curY += 15; curX += 260;
+            } else if (pick === 'pendulum_bridge') {
+                p.push({x: curX, y: curY, w: 160, h: 600}); curX += 195;
+                mp.push({x: curX, y: curY, sx: curX, sy: curY, w: 130, h: 18, dx: 95, dy: 0, spd: 0.0026 + diff * 0.001, phase: rand() * 5, vx: 0, vy: 0});
+                c.push({x: curX + 65, y: curY - 45, taken: false}); curX += 275; p.push({x: curX, y: curY, w: 180, h: 600}); curX += 180;
+            } else if (pick === 'spike_alley') {
+                const w = 440; p.push({x: curX, y: curY, w, h: 600}); h.push({x: curX + 110, y: curY - 16, w: 36, h: 16, blink: false, phase: 0});
+                c.push({x: curX + 210, y: curY - 62, taken: false}); h.push({x: curX + 290, y: curY - 16, w: 36, h: 16, blink: true, phase: 1.4}); curX += w;
+            } else {
+                for (let k = 0; k < 3; k++) { const iy = Math.max(115, Math.min(395, curY + (k === 1 ? -55 : 25))); p.push({x: curX, y: iy, w: 120, h: 22}); if (k === 1) c.push({x: curX + 60, y: iy - 40, taken: false}); curX += 215; curY = iy; }
+            }
+        }
+        let bossObj = null;
+        if (lvl % 5 === 0) {
+            curX += 110; p.push({x: curX, y: curY, w: 640, h: 600});
+            const miniHp = lvl >= 75 ? 4 : (lvl >= 45 ? 3 : (lvl >= 15 ? 2 : 1));
+            bossObj = {x: curX + 430, y: curY - 220, baseY: curY - 220, w: 64, h: 64, shootTimer: 0, hp: miniHp};
+            curX += 640;
+        } else {
+            curX += 110; p.push({x: curX, y: curY, w: 320, h: 600}); curX += 320;
+        }
+        return { platforms: p, movingPlats: mp, fallingPlats: fp, hazards: h, coins: c, bouncePads: b, boostPads: bo, portals: po, magnets: m, jetpacks: jp, goal: {x: curX - 110, y: curY - 90, w: 46, h: 90}, boss: bossObj, theme };
+    };
+
+    const prevStartLevel = startLevel;
+    startLevel = function(lvl, keepSpec = false) {
+        prevStartLevel(lvl, keepSpec);
+        modeHud.innerHTML = spectateTargetId ? `👁️ СЛЕЖКА: <span>УР. ${lvl}</span>` : `УРОВЕНЬ: <span>${lvl} / 100</span>`;
+    };
+
+    // 4. ПОБЕДА НА 100 УРОВНЯХ И +1000 МОНЕТ В ЛАВЕ
+    const prevHandleWin = handleWin;
+    handleWin = function() {
+        if (gameMode === 'event_lava' && gameRunning && !spectateTargetId) {
+            gameRunning = false; SFX.win(); spawnParticles(player.x + player.w / 2, player.y + player.h / 2, '#ffd700', 50);
+            const ev = getEventCycleState();
+            const reward = (lastClaimedEventSlot === ev.slot) ? 100 : 1000;
+            lastClaimedEventSlot = ev.slot; saveData.coins += reward; saveProgress();
+            endTitle.textContent = '🔥 ПОЛ — ЭТО ЛАВА (ХАРД) ПРОЙДЕН!'; endTitle.style.color = '#ffd700';
+            endDesc.textContent = `Безумное выживание! Награда увеличена вдвое: +${reward} 🪙`;
+            btnEndPrimary.textContent = 'В ХАБ'; btnEndPrimary.onclick = () => startHub(1, false, false);
+            endScreen.classList.remove('hidden'); return;
+        }
+        if (gameMode === 'level' && gameRunning && !spectateTargetId) {
+            gameRunning = false; SFX.win(); spawnParticles(goal.x + goal.w / 2, goal.y + goal.h / 2, '#00ff66', 40);
+            const bonus = 5 + currentLevelIndex, total = runCoins + bonus;
+            saveData.coins += total; addQuestProgress('levels', 1); if (runCoins > 0) addQuestProgress('coins', runCoins);
+            if (!saveData.completedLevels.includes(currentLevelIndex)) saveData.completedLevels.push(currentLevelIndex);
+            if (currentLevelIndex < 100 && saveData.unlockedLevel <= currentLevelIndex) saveData.unlockedLevel = currentLevelIndex + 1;
+            saveProgress();
+            endTitle.textContent = `УРОВЕНЬ ${currentLevelIndex} ПРОЙДЕН!`; endTitle.style.color = '#00ff66';
+            endDesc.textContent = `Награда +${bonus} и монеты +${runCoins} (всего +${total} 🪙)`;
+            if (currentLevelIndex < 100) { btnEndPrimary.textContent = `УРОВЕНЬ ${currentLevelIndex + 1} →`; btnEndPrimary.onclick = () => startLevel(currentLevelIndex + 1); }
+            else { btnEndPrimary.textContent = '⚔️ К 10 БОССАМ →'; btnEndPrimary.onclick = openLevels; }
+            endScreen.classList.remove('hidden'); return;
+        }
+        prevHandleWin();
+    };
+
+    // 5. 10 БОССОВ (3..12 HP) И ФИНАЛЬНЫЙ БОСС (11-Й, 1 HP, ОГОНЬ 0.3с)
+    const BOSS_HP_TABLE = [0, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    startBossFight = function(bossIdx, keepSpec = false) {
+        if (isBanned || !isLoggedIn) return;
+        if (!keepSpec) stopSpectate(false);
+        initAudio(); gameMode = 'boss'; currentBossIndex = bossIdx; goal = null; monsterBot = null;
+        hubPanels = []; hubPortals = []; hubRoomPortals = []; hubCrystals = []; hubMiningNodes = []; hubChest = null;
+        movingPlats = []; fallingPlats = []; hazards = []; coins = []; boostPads = []; portals = []; magnets = []; jetpacks = [];
+        const isFinal = (bossIdx === 11);
+        levelTheme = isFinal ? '#ffd700' : (bossIdx >= 6 ? '#b537f2' : '#ef4444');
+        platforms = [{x: 0, y: 400, w: 920, h: 400}, {x: 0, y: -200, w: 24, h: 620}, {x: 896, y: -200, w: 24, h: 620}, {x: 140, y: 270, w: 170, h: 18}, {x: 375, y: 185, w: 170, h: 18}, {x: 610, y: 270, w: 170, h: 18}];
+        bouncePads = [{x: 90, y: 390, w: 46, h: 10}, {x: 780, y: 390, w: 46, h: 10}];
+        const maxHp = isFinal ? 1 : (BOSS_HP_TABLE[bossIdx] || (3 + bossIdx));
+        const fireRate = isFinal ? 18 : Math.max(54, 87 - bossIdx * 3);
+        boss = {x: 720, y: 220, baseY: 210, w: 72, h: 72, shootTimer: 0, fireRate, aimed: true, isFinal, hp: maxHp, maxHp, invuln: 0};
+        resetPlayer(110, 320); hideAll(); chatOverlay.classList.remove('hidden');
+        const bName = isFinal ? '👑 ФИНАЛЬНЫЙ БОСС (1 HP • ОГОНЬ 0.3с)' : `☠️ БОСС ${bossIdx} / 10`;
+        modeHud.innerHTML = `АРЕНА: <span>${bName} (HP: ${boss.hp}/${boss.maxHp})</span>`;
+        gameRunning = true;
+    };
+
+    // 6. МЕНЮ ВЫБОРА ИЗ 100 УРОВНЕЙ + 10 БОССОВ + ФИНАЛЬНОГО БОССА
+    openLevels = function() {
+        if (isBanned || !isLoggedIn) return;
+        stopSpectate(false); gameRunning = false; gameMode = 'menu'; chatOverlay.classList.add('hidden');
+        modeHud.innerHTML = `РЕЖИМ: <span>УРОВНИ (100) + 10 БОССОВ</span>`; hideAll();
+        const h2 = levelsScreen.querySelector('h2'), pDesc = levelsScreen.querySelector('p');
+        if (h2) h2.textContent = 'ВЫБОР УРОВНЯ (100) И 10 БОССОВ';
+        if (pDesc) pDesc.textContent = 'Пройди 100 уникальных уровней, затем 10 боссов со всё большим HP и Финального босса!';
+        const grid = document.getElementById('levels-grid'); grid.innerHTML = '';
+        for (let i = 1; i <= 100; i++) {
+            const unl = i <= saveData.unlockedLevel, comp = saveData.completedLevels.includes(i);
+            const card = document.createElement('div');
+            card.className = 'lvl-card' + (comp ? ' completed' : '') + (!unl ? ' locked' : '');
+            card.innerHTML = `<div class="lvl-num">${i}</div><div class="lvl-status">${comp ? 'ПРОЙДЕН' : (unl ? 'ОТКРЫТ' : 'ЗАКРЫТ')}</div>`;
+            if (unl) card.onclick = () => startLevel(i);
+            grid.appendChild(card);
+        }
+        const all100Done = saveData.completedLevels.includes(100);
+        saveData.defeatedBosses = saveData.defeatedBosses || [];
+        for (let b = 1; b <= 10; b++) {
+            const done = saveData.defeatedBosses.includes(b);
+            const prevBossOk = (b === 1) ? all100Done : saveData.defeatedBosses.includes(b - 1);
+            const card = document.createElement('div');
+            card.className = 'lvl-card' + (done ? ' completed' : '') + (!prevBossOk ? ' locked' : '');
+            card.style.borderColor = done ? '#00ff66' : (prevBossOk ? (b >= 6 ? '#b537f2' : '#ef4444') : '#334155');
+            card.innerHTML = `<div class="lvl-num" style="font-size:.82rem;color:#fca5a5">БОСС ${b}</div><div class="lvl-status">${done ? 'ПОВЕРЖЕН' : (prevBossOk ? `${BOSS_HP_TABLE[b]} HP • В БОЙ` : (b === 1 ? 'НУЖЕН УР.100' : `НУЖЕН БОСС ${b - 1}`))}</div>`;
+            if (prevBossOk) card.onclick = () => startBossFight(b);
+            grid.appendChild(card);
+        }
+        const all10Done = [1,2,3,4,5,6,7,8,9,10].every(id => saveData.defeatedBosses.includes(id));
+        const finalDone = saveData.defeatedBosses.includes(11);
+        const fCard = document.createElement('div');
+        fCard.className = 'lvl-card' + (finalDone ? ' completed' : '') + (!all10Done ? ' locked' : '');
+        fCard.style.gridColumn = 'span 5'; fCard.style.borderColor = all10Done ? '#ffd700' : '#334155';
+        fCard.innerHTML = `<div class="lvl-num" style="color:#ffd700">👑 ФИНАЛЬНЫЙ БОСС</div><div class="lvl-status">${finalDone ? 'ПОВЕРЖЕН!' : (all10Done ? 'ОГОНЬ РАЗ В 0.3 СЕК (1 HP) — В БОЙ!' : 'ПОБЕДИ ВСЕХ 10 БОССОВ')}</div>`;
+        if (all10Done) fCard.onclick = () => startBossFight(11);
+        grid.appendChild(fCard);
+        levelsScreen.classList.remove('hidden');
+    };
+
+    // 7. СОФТ ГА: УСКОРЕНИЕ x1 - x10
+    window.gaSpeedMult = 1;
+    const clearBtn = document.getElementById('btn-clear-cheats');
+    if (clearBtn && !document.getElementById('cheat-speed-select')) {
+        const sel = document.createElement('select');
+        sel.id = 'cheat-speed-select'; sel.className = 'admin-select'; sel.style.maxWidth = '118px';
+        for (let i = 1; i <= 10; i++) { const o = document.createElement('option'); o.value = String(i); o.textContent = 'Скорость: x' + i; sel.appendChild(o); }
+        const btn = document.createElement('button');
+        btn.id = 'btn-give-speed'; btn.className = 'btn-cheat'; btn.textContent = '⚡ СКОРОСТЬ';
+        clearBtn.parentNode.insertBefore(sel, clearBtn); clearBtn.parentNode.insertBefore(btn, clearBtn);
+        btn.onclick = () => {
+            if (adminRole !== 'main') return;
+            const mult = Math.min(10, Math.max(1, parseInt(sel.value, 10) || 1));
+            const target = document.getElementById('gift-target-input').value.trim();
+            const st = document.getElementById('admin-status-msg');
+            if (!target || target === saveData.nickname) {
+                window.gaSpeedMult = mult; updateCheatsHUD();
+                st.style.color = '#00ff66'; st.textContent = mult > 1 ? `✔ Включено ускорение x${mult} для себя!` : '✔ Скорость сброшена на x1'; SFX.win();
+            } else {
+                sendAdminGift(target, { type: 'cheat', cheat: 'speed', val: mult }, `Выдана скорость x${mult} игроку ${target}`);
+            }
+        };
+        const prevClear = clearBtn.onclick;
+        clearBtn.onclick = e => { window.gaSpeedMult = 1; sel.value = '1'; if (prevClear) prevClear.call(clearBtn, e); updateCheatsHUD(); };
+    }
+    const origHud = updateCheatsHUD;
+    updateCheatsHUD = function() {
+        if (activeCheats.speedMult && activeCheats.speedMult > 1) window.gaSpeedMult = activeCheats.speedMult;
+        else if (activeCheats.speedMult === 1 && !activeCheats.infJump && !activeCheats.fly && !activeCheats.noclip) window.gaSpeedMult = 1;
+        origHud();
+        if (window.gaSpeedMult > 1) {
+            const cur = cheatsListHudEl.textContent;
+            cheatsListHudEl.textContent = cur ? `${cur} • СКОРОСТЬ x${window.gaSpeedMult}` : `СКОРОСТЬ x${window.gaSpeedMult}`;
+            cheatsHudEl.classList.remove('hidden');
+        }
+    };
+
+    // 8. ОБЩИЙ UPDATE: 10 БОССОВ + КОЛЛИЗИЯ СТЕН + КАМЕРА ЛАВЫ + СКОРОСТЬ ГА
+    const baseUpdate = update;
+    update = function(now) {
+        if (gameRunning && boss && boss.aimed && !spectateTargetId) {
+            const bName = boss.isFinal ? '👑 ФИНАЛЬНЫЙ БОСС' : `☠️ БОСС ${currentBossIndex} / 10`;
+            modeHud.innerHTML = `АРЕНА: <span>${bName} (HP: ${Math.max(0, boss.hp)}/${boss.maxHp})</span>`;
+            if (checkAABB(player, boss) && player.vy > 0 && player.y + player.h - player.vy <= boss.y + 28 && boss.invuln === 0) {
+                player.vy = BOUNCE_FORCE * 0.95; player.jumpsLeft = 2; boss.hp--; boss.invuln = 28; SFX.win();
+                spawnParticles(boss.x + boss.w / 2, boss.y, '#ffd700', 25);
+                if (boss.hp <= 0) {
+                    gameRunning = false; saveData.defeatedBosses = saveData.defeatedBosses || [];
+                    if (!saveData.defeatedBosses.includes(currentBossIndex)) saveData.defeatedBosses.push(currentBossIndex);
+                    const reward = boss.isFinal ? 1500 : (150 + currentBossIndex * 50);
+                    saveData.coins += reward; addQuestProgress('bosses', 1); saveProgress();
+                    spawnParticles(boss.x + boss.w / 2, boss.y + boss.h / 2, '#00ff66', 50);
+                    endTitle.textContent = boss.isFinal ? '👑 ФИНАЛЬНЫЙ БОСС ПОВЕРЖЕН!' : `БОСС ${currentBossIndex} / 10 ПОВЕРЖЕН!`;
+                    endTitle.style.color = '#ffd700'; endDesc.textContent = `Награда: +${reward} 🪙`;
+                    if (!boss.isFinal && currentBossIndex < 10) { btnEndPrimary.textContent = `БОСС ${currentBossIndex + 1} →`; btnEndPrimary.onclick = () => startBossFight(currentBossIndex + 1); }
+                    else if (!boss.isFinal && currentBossIndex === 10) { btnEndPrimary.textContent = '👑 ФИНАЛЬНЫЙ БОСС →'; btnEndPrimary.onclick = () => startBossFight(11); }
+                    else { btnEndPrimary.textContent = 'В СПИСОК УРОВНЕЙ'; btnEndPrimary.onclick = openLevels; }
+                    endScreen.classList.remove('hidden'); return;
+                }
+                return;
+            }
+        }
+
+        const m = window.gaSpeedMult || 1, prevX = player.x;
+        baseUpdate(now);
+
+        if (m > 1 && gameRunning && !spectateTargetId) {
+            const dx = player.x - prevX;
+            if (dx !== 0) {
+                player.x += dx * (m - 1);
+                if (!activeCheats.noclip) for (let pl of allSolidPlats()) if (checkAABB(player, pl)) { player.x = dx > 0 ? pl.x - player.w : pl.x + pl.w; break; }
+            }
+        }
+        if (!gameRunning) return;
+
+        if (gameMode === 'event_lava' && !spectateTargetId) {
+            const targetCamY = player.y - canvas.height * 0.55;
+            cameraY += (targetCamY - cameraY) * 0.25;
+            if (cameraY < -1150) cameraY = -1150;
+            if (cameraY > 360) cameraY = 360;
+        }
+        if (boss && boss.aimed) {
+            if (boss.x < 36) boss.x = 36;
+            if (boss.x + boss.w > 884) boss.x = 884 - boss.w;
+            if (boss.y < 10) boss.y = 10;
+            if (boss.y + boss.h > 385) boss.y = 385 - boss.h;
+        }
+        if (hazards && hazards.length > 0) {
+            const solids = allSolidPlats();
+            for (let i = hazards.length - 1; i >= 0; i--) {
+                const hz = hazards[i];
+                if (hz && (hz.vx || hz.vy)) {
+                    for (let pl of solids) if (checkAABB(hz, pl)) { spawnParticles(hz.x + hz.w / 2, hz.y + hz.h / 2, '#ff007f', 8); hazards.splice(i, 1); break; }
+                }
+            }
+        }
+    };
+
+    // 9. КНОПКИ СЛЕЖКИ ДЛЯ АДМИНА И МОДЕРОВ: ПОДКИНУТЬ И ТЕЛЕПОРТ В ХАБ 1-4
+    const stopBtn = document.getElementById('btn-stop-spec');
+    if (stopBtn && !document.getElementById('spec-admin-tools')) {
+        const bar = document.createElement('div');
+        bar.id = 'spec-admin-tools'; bar.className = 'hidden';
+        bar.style.cssText = 'display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap';
+        function makeSpecBtn(label, borderCol, bgCol, textCol, onClick) {
+            const b = document.createElement('button'); b.className = 'btn-top'; b.textContent = label;
+            b.style.cssText = `border-color:${borderCol};background:${bgCol};color:${textCol};font-weight:800`;
+            b.dataset.orig = label; b.onclick = () => onClick(b); return b;
+        }
+        function getTargetNick() {
+            const fromRemote = spectateTargetId && remotePlayers[spectateTargetId] ? remotePlayers[spectateTargetId].name : '';
+            const fromOnline = spectateTargetId ? (allOnlinePlayers.find(p => p.pid === spectateTargetId) || {}).name : '';
+            return (fromRemote || fromOnline || spectateTargetNick || '').trim();
+        }
+        async function sendSpecCommand(payload, btnEl, doneText) {
+            const targetNick = getTargetNick();
+            if (!targetNick) { btnEl.textContent = '⚠️ НЕТ ЦЕЛИ'; setTimeout(() => { btnEl.textContent = btnEl.dataset.orig; }, 900); return; }
+            btnEl.textContent = '⏳...';
+            try {
+                const sKey = toSafeKey(targetNick);
+                const res = await fetch(`${DB_URL}/gifts/${sKey}.json`, { method: 'POST', body: JSON.stringify({ ...payload, ts: Date.now() }) });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                SFX.coin(); btnEl.textContent = doneText; setTimeout(() => { btnEl.textContent = btnEl.dataset.orig; }, 900);
+            } catch (e) { btnEl.textContent = '❌ ОШИБКА'; setTimeout(() => { btnEl.textContent = btnEl.dataset.orig; }, 1100); }
+        }
+        bar.append(
+            makeSpecBtn('⬆️ ПОДКИНУТЬ', '#00f3ff', 'rgba(0,243,255,.18)', '#00f3ff', b => sendSpecCommand({ type: 'specCmd', cmd: 'toss' }, b, '✔ ПОДКИНУТ')),
+            makeSpecBtn('🚪 ХАБ 1', '#00ff66', 'rgba(0,255,102,.15)', '#00ff66', b => sendSpecCommand({ type: 'specCmd', cmd: 'tpHub', room: 1 }, b, '✔ В ХАБ 1')),
+            makeSpecBtn('🚪 ХАБ 2', '#38bdf8', 'rgba(56,189,248,.15)', '#7dd3fc', b => sendSpecCommand({ type: 'specCmd', cmd: 'tpHub', room: 2 }, b, '✔ В ХАБ 2')),
+            makeSpecBtn('🚪 ХАБ 3', '#b537f2', 'rgba(181,55,242,.18)', '#e9d5ff', b => sendSpecCommand({ type: 'specCmd', cmd: 'tpHub', room: 3 }, b, '✔ В ХАБ 3')),
+            makeSpecBtn('🚪 ХАБ 4', '#ffd700', 'rgba(255,215,0,.15)', '#ffd700', b => sendSpecCommand({ type: 'specCmd', cmd: 'tpHub', room: 4 }, b, '✔ В ХАБ 4'))
+        );
+        stopBtn.parentNode.insertBefore(bar, stopBtn.nextSibling);
+        setInterval(() => { if (spectateTargetId) bar.classList.remove('hidden'); else bar.classList.add('hidden'); }, 200);
+        let pollingSpecCmds = false;
+        setInterval(async () => {
+            if (pollingSpecCmds || !isLoggedIn || isBanned || !saveData.nickname) return;
+            pollingSpecCmds = true;
+            try {
+                const sKey = toSafeKey(saveData.nickname);
+                const gifts = await fetch(`${DB_URL}/gifts/${sKey}.json`).then(r => r.json());
+                if (gifts) {
+                    const specKeys = Object.keys(gifts).filter(k => gifts[k] && gifts[k].type === 'specCmd');
+                    for (const k of specKeys) {
+                        const c = gifts[k];
+                        await fetch(`${DB_URL}/gifts/${sKey}/${k}.json`, { method: 'DELETE' });
+                        if (c.cmd === 'toss') {
+                            if (player.isSliding) stopSlide();
+                            player.y -= 95; player.vy = -18.5; player.grounded = false; player.jumpsLeft = 2;
+                            SFX.bounce(); spawnParticles(player.x + player.w / 2, player.y + player.h, '#00f3ff', 30);
+                        } else if (c.cmd === 'tpHub') {
+                            const rNum = Math.min(4, Math.max(1, parseInt(c.room, 10) || 1));
+                            startHub(rNum, false, false); SFX.tp();
+                        }
+                    }
+                }
+            } catch (e) {}
+            pollingSpecCmds = false;
+        }, 350);
+    }
+})();
 </script>
 </body>
 </html>
