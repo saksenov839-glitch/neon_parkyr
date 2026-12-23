@@ -1720,6 +1720,7 @@ function bindTouch(id,onP,onR){const btn=document.getElementById(id),p=e=>{e.pre
 bindTouch('btn-left',()=>keys.left=true,()=>keys.left=false);bindTouch('btn-right',()=>keys.right=true,()=>keys.right=false);bindTouch('btn-jump',()=>{keys.up=true;jump();},()=>keys.up=false);bindTouch('btn-slide',()=>{keys.down=true;startSlide();},()=>keys.down=false);bindTouch('btn-use',()=>interactHub(),null);
 
 function getRoomKey(){if(spectateTargetId)return'spec';if(gameMode==='hub')return'hub_'+hubRoom;if(gameMode==='level')return'lvl_'+currentLevelIndex;if(gameMode==='boss')return'boss_'+currentBossIndex;if(gameMode==='event_lava')return'ev_lava';if(gameMode==='event_monster')return'ev_monster';return'menu';}
+function getRealMapKey(){if(gameMode==='hub')return'hub_'+hubRoom;if(gameMode==='level')return'lvl_'+currentLevelIndex;if(gameMode==='boss')return'boss_'+currentBossIndex;if(gameMode==='event_lava')return'ev_lava';if(gameMode==='event_monster')return'ev_monster';return'menu';}
 function syncPanelToServer(pId,uTs){fetch(`${DB_URL}/hubPanels/${pId}.json`,{method:'PUT',body:JSON.stringify({until:uTs})}).catch(()=>{});}
 
 let isSyncing=false,banCheckCounter=0,assignedOid=false;
@@ -1744,25 +1745,30 @@ async function syncOnlineLoop(){
         allOnlinePlayers=onlineList;
         if(!assignedOid||usedIds.has(myOnlineId)){let c=1;while(usedIds.has(c))c++;myOnlineId=c;assignedOid=true;}
         myIdHudEl.textContent=myOnlineId;
-        const fresh={},viewRoom=getRoomKey();
+
+        let viewRoom=getRealMapKey();
+        if(spectateTargetId&&data){
+            let sp=data[spectateTargetId];
+            if(!sp&&spectateTargetNick){const f=Object.entries(data).find(([,p])=>p&&p.name===spectateTargetNick&&nowTs-p.ts<30000);if(f){spectateTargetId=f[0];sp=f[1];}}
+            if(!sp||nowTs-sp.ts>30000)modeHud.innerHTML=`👁️ СЛЕЖКА: <span style="color:#ef4444">${spectateTargetNick} (вышел)</span>`;
+            else if(sp.room==='menu'||sp.room==='spec')modeHud.innerHTML=`👁️ СЛЕЖКА: <span style="color:#ffd700">${sp.name} в меню</span>`;
+            else if(sp.room&&sp.room!==viewRoom){
+                if(sp.room.startsWith('hub_')){startHub(parseInt(sp.room.replace('hub_',''),10)||1,true,false);viewRoom=sp.room;}
+                else if(sp.room.startsWith('lvl_')){startLevel(parseInt(sp.room.replace('lvl_',''),10)||1,true);viewRoom=sp.room;}
+                else if(sp.room==='ev_lava'){startEventLava();spectateTargetId=sp.pid;spectateTargetNick=sp.name;btnStopSpec.classList.remove('hidden');viewRoom=sp.room;}
+                else if(sp.room==='ev_monster'){startEventMonster();spectateTargetId=sp.pid;spectateTargetNick=sp.name;btnStopSpec.classList.remove('hidden');viewRoom=sp.room;}
+            }
+        }
+
+        const fresh={};
         onlineList.forEach(p=>{
-            if(p.pid!==myPlayerId&&p.room===viewRoom&&viewRoom!=='menu'){
+            if(p.pid!==myPlayerId&&p.room===viewRoom&&viewRoom!=='menu'&&viewRoom!=='spec'){
                 const prev=remotePlayers[p.pid];
                 fresh[p.pid]={...p,tx:p.x,ty:p.y,rx:prev?prev.rx:p.x,ry:prev?prev.ry:p.y};
             }
         });
         remotePlayers=fresh;onlineCountEl.textContent=Math.max(1,onlineList.length);
 
-        if(spectateTargetId&&data){
-            let sp=data[spectateTargetId];
-            if(!sp&&spectateTargetNick){const f=Object.entries(data).find(([,p])=>p&&p.name===spectateTargetNick&&nowTs-p.ts<30000);if(f){spectateTargetId=f[0];sp=f[1];}}
-            if(!sp||nowTs-sp.ts>30000)modeHud.innerHTML=`👁️ СЛЕЖКА: <span style="color:#ef4444">${spectateTargetNick} (вышел)</span>`;
-            else if(sp.room==='menu')modeHud.innerHTML=`👁️ СЛЕЖКА: <span style="color:#ffd700">${sp.name} в меню</span>`;
-            else if(sp.room&&sp.room!==viewRoom){
-                if(sp.room.startsWith('hub_'))startHub(parseInt(sp.room.replace('hub_',''),10)||1,true,false);
-                else if(sp.room.startsWith('lvl_'))startLevel(parseInt(sp.room.replace('lvl_',''),10)||1,true);
-            }
-        }
         if(banCheckCounter%3===0&&!chatOverlay.classList.contains('hidden')){
             fetch(`${DB_URL}/chat.json`).then(r=>r.json()).then(cData=>{
                 if(!cData)return;
@@ -1795,8 +1801,12 @@ async function syncOnlineLoop(){
                         else if(g.type==='takeSkin'&&g.id&&g.id!=='cyan'){saveData.ownedSkins=saveData.ownedSkins.filter(x=>x!==g.id);if(saveData.equippedSkin===g.id)saveData.equippedSkin='cyan';changed=true;}
                         else if(g.type==='acc'&&g.id&&!saveData.ownedAccs.includes(g.id)){saveData.ownedAccs.push(g.id);saveData.equippedAcc=g.id;changed=true;}
                         else if(g.type==='takeAcc'&&g.id&&g.id!=='none'){saveData.ownedAccs=saveData.ownedAccs.filter(x=>x!==g.id);if(saveData.equippedAcc===g.id)saveData.equippedAcc='none';changed=true;}
-                        else if(g.type==='cheat'&&g.cheat){activeCheats[g.cheat]=Boolean(g.val);updateCheatsHUD();}
-                        else if(g.type==='clearCheats'){activeCheats={infJump:false,fly:false,noclip:false};updateCheatsHUD();}
+                        else if(g.type==='cheat'&&g.cheat){
+                            if(g.cheat==='speed')activeCheats.speedMult=Math.min(10,Math.max(1,Number(g.val)||1));
+                            else activeCheats[g.cheat]=Boolean(g.val);
+                            updateCheatsHUD();
+                        }
+                        else if(g.type==='clearCheats'){activeCheats={infJump:false,fly:false,noclip:false,speedMult:1};updateCheatsHUD();}
                     }
                     await fetch(`${DB_URL}/gifts/${sKey}.json`,{method:'DELETE'});
                     if(changed){saveProgress();SFX.win();if(!shopScreen.classList.contains('hidden'))renderShop();}
