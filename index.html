@@ -2590,9 +2590,9 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
             }
         }
 
-        if (gameRunning && gameMode === 'event_lava' && !spectateTargetId) {
+                if (gameRunning && gameMode === 'event_lava' && !spectateTargetId) {
             const progress = 1 - Math.max(0, eventTimerFrames / (50 * 60));
-            if (eventLavaY > -870) eventLavaY -= (0.16 + progress * 0.28);
+            if (eventLavaY > -880) eventLavaY -= (0.08 + progress * 0.14);
         }
 
         const m = window.gaSpeedMult || 1, prevX = player.x;
