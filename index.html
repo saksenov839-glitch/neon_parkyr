@@ -3157,6 +3157,1471 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         };
     }
 })();
+// === МАСШТАБНЫЙ НОВОГОДНИЙ ПАТЧ: СНЕГ, ЁЛКА, СНЕГОУБОРЩИК, СКИНЫ, АКСЫ И СНЕЖКИ [F] ===
+(function initNewYearUpdate() {
+    // 1. Добавляем 6 новогодних скинов и 5 аксессуаров в магазин (и рулетку)
+    const NY_SKINS = [
+        {id:'ny_snowman',name:'⛄ Снеговик Фрост',price:450,body:'#f8fafc',glow:'#38bdf8',visor:'#f97316',trail:'224,242,254',pat:'stars'},
+        {id:'ny_santa',name:'🎅 Дед Мороз Неон',price:950,body:'#dc2626',glow:'#ffffff',visor:'#fde047',trail:'239,68,68',pat:'stripe'},
+        {id:'ny_snegurka',name:'❄️ Снегурочка',price:1400,body:'#bae6fd',glow:'#00f3ff',visor:'#f472b6',trail:'56,189,248',pat:'diamond'},
+        {id:'ny_grinch',name:'🎄 Кибер-Гринч',price:2200,body:'#15803d',glow:'#a3e635',visor:'#ef4444',trail:'163,230,53',pat:'bolt'},
+        {id:'ny_golem',name:'🧊 Ледяной Голем',price:3600,body:'#0284c7',glow:'#7dd3fc',visor:'#ffffff',trail:'125,211,252',pat:'grid'},
+        {id:'ny_aurora',name:'🌌 Сияние 2027',price:6500,body:'#1e1b4b',glow:'#2dd4bf',visor:'#ffd700',trail:'45,212,191',pat:'grad'}
+    ];
+    const NY_ACCS = [
+        {id:'ny_scarf',name:'🧣 Шарф Санты',price:180,color:'#ef4444'},
+        {id:'ny_bag',name:'🎁 Мешок подарков',price:420,color:'#dc2626'},
+        {id:'ny_treehat',name:'🎄 Мини-ёлка',price:750,color:'#22c55e'},
+        {id:'ny_icecrown',name:'❄️ Ледяная корона',price:1350,color:'#38bdf8'},
+        {id:'ny_blizzard',name:'🌨️ Снежный вихрь',price:2900,color:'#e0f2fe'}
+    ];
+
+    NY_SKINS.forEach(s => { if (!SKINS.some(x => x.id === s.id)) SKINS.splice(SKINS.length - 1, 0, s); });
+    NY_ACCS.forEach(a => { if (!ACCS.some(x => x.id === a.id)) ACCS.push(a); });
+
+    // Обновляем счётчики в кнопках магазина
+    const tabS = document.getElementById('tab-skins'), tabA = document.getElementById('tab-accs');
+    if (tabS) tabS.textContent = `СКИНЫ (${SKINS.length})`;
+    if (tabA) tabA.textContent = `АКСЕССУАРЫ (${ACCS.length})`;
+
+    // 2. Отрисовка новогодних аксессуаров поверх персонажа
+    const origDrawChar = drawCharacter;
+    drawCharacter = function(c, x, y, w, h, skin, accId, facing, sliding, now, flyingJet = false) {
+        origDrawChar(c, x, y, w, h, skin, accId, facing, sliding, now, flyingJet);
+        c.save();
+        if (accId === 'ny_bag') {
+            c.fillStyle = '#dc2626'; c.strokeStyle = '#ffd700'; c.lineWidth = 1.5;
+            const bx = facing === 1 ? x - 11 : x + w + 1;
+            c.beginPath(); c.roundRect ? c.roundRect(bx, y + 10, 10, 22, 4) : c.rect(bx, y + 10, 10, 22);
+            c.fill(); c.stroke();
+        } else if (accId === 'ny_scarf') {
+            c.fillStyle = '#ef4444'; c.fillRect(x - 1, y + 13, w + 2, 5);
+            c.fillStyle = '#fff'; c.fillRect(facing === 1 ? x + 3 : x + w - 7, y + 13, 4, 12);
+        } else if (accId === 'ny_treehat') {
+            c.fillStyle = '#16a34a'; c.beginPath();
+            c.moveTo(x + w / 2, y - 15); c.lineTo(x + 3, y); c.lineTo(x + w - 3, y); c.closePath(); c.fill();
+            c.fillStyle = '#ffd700'; c.beginPath(); c.arc(x + w / 2, y - 16, 2.5, 0, Math.PI * 2); c.fill();
+        } else if (accId === 'ny_icecrown') {
+            c.fillStyle = '#7dd3fc'; c.strokeStyle = '#fff'; c.lineWidth = 1.2;
+            c.beginPath(); c.moveTo(x + 3, y); c.lineTo(x + 6, y - 10); c.lineTo(x + 11, y - 4);
+            c.lineTo(x + 14, y - 12); c.lineTo(x + 17, y - 4); c.lineTo(x + w - 6, y - 10); c.lineTo(x + w - 3, y);
+            c.closePath(); c.fill(); c.stroke();
+        } else if (accId === 'ny_blizzard') {
+            c.fillStyle = '#e0f2fe';
+            for (let i = 0; i < 6; i++) {
+                const ang = (now / 260) + i * (Math.PI / 3);
+                const sx = x + w / 2 + Math.cos(ang) * 20, sy = y + h / 2 + Math.sin(ang * 1.5) * 16;
+                c.beginPath(); c.arc(sx, sy, 2.2, 0, Math.PI * 2); c.fill();
+            }
+        }
+        c.restore();
+    };
+
+    // 3. Атмосферный снегопад на фоне
+    const snowflakes = Array.from({length: 65}, () => ({
+        x: Math.random() * 900, y: Math.random() * 480,
+        r: 1.2 + Math.random() * 2.4, vy: 0.7 + Math.random() * 1.3, vx: (Math.random() - 0.5) * 0.6
+    }));
+
+    // 4. Новогодняя Ёлка и работа "Снегоуборочная машина" в 1-м зале Хаба
+    let snowplow = {x: 1680, y: 356, w: 78, h: 44, driven: false};
+    let snowPiles = [];
+    let nyTree = {x: 2880, y: 230, w: 90, h: 170};
+    let snowballs = [];
+
+    function resetSnowJob() {
+        snowPiles = [
+            {x: 1920, y: 374, w: 54, h: 26, cleared: false},
+            {x: 2180, y: 374, w: 54, h: 26, cleared: false},
+            {x: 2420, y: 374, w: 54, h: 26, cleared: false},
+            {x: 2680, y: 374, w: 54, h: 26, cleared: false},
+            {x: 3040, y: 374, w: 54, h: 26, cleared: false}
+        ];
+    }
+    resetSnowJob();
+
+    // Кидание снежков на [F] в Хабе
+    window.addEventListener('keydown', e => {
+        const a = document.activeElement;
+        if (a && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName)) return;
+        if (e.code === 'KeyF' && gameMode === 'hub' && gameRunning && !spectateTargetId) {
+            snowballs.push({
+                x: player.x + (player.facing === 1 ? player.w + 4 : -10),
+                y: player.y + 14, vx: player.facing * 11, vy: -1.8, life: 70
+            });
+            SFX.jump();
+        }
+    });
+
+    // Перехватываем startHub для спавна снегоуборщика
+    const prevHubNy = startHub;
+    startHub = function(roomNum = 1, keepSpec = false, spawnFromRight = false) {
+        prevHubNy(roomNum, keepSpec, spawnFromRight);
+        snowplow.driven = false;
+        snowplow.x = 1680;
+        snowballs = [];
+        if (roomNum === 1) resetSnowJob();
+    };
+
+    // Взаимодействие [E] со снегоуборочной машиной и Новогодней Ёлкой
+    const prevInteractNy = interactHub;
+    interactHub = function() {
+        if (gameMode === 'hub' && gameRunning && !spectateTargetId && hubRoom === 1) {
+            // Сесть / выйти из снегоуборочной машины
+            if (snowplow.driven) {
+                snowplow.driven = false;
+                player.y = snowplow.y - player.h - 4;
+                SFX.jump();
+                return;
+            }
+            if (Math.abs((player.x + player.w / 2) - (snowplow.x + snowplow.w / 2)) < 68 && Math.abs(player.y - snowplow.y) < 60) {
+                snowplow.driven = true;
+                resetSnowJob();
+                SFX.boost();
+                spawnParticles(snowplow.x + 39, snowplow.y + 20, '#ffd700', 22);
+                return;
+            }
+            // Подарок под Новогодней Ёлкой (раз в день +300 монет)
+            if (Math.abs((player.x + player.w / 2) - (nyTree.x + nyTree.w / 2)) < 75 && player.y > 220) {
+                const todayKey = getDayKey();
+                if (saveData.nyGiftDay !== todayKey) {
+                    saveData.nyGiftDay = todayKey;
+                    saveData.coins += 300;
+                    saveProgress();
+                    SFX.win();
+                    spawnParticles(nyTree.x + 45, nyTree.y + 120, '#ffd700', 45);
+                } else {
+                    SFX.coin();
+                }
+                return;
+            }
+        }
+        prevInteractNy();
+    };
+
+    // Обновление физики снегоуборщика и снежков
+    const prevUpdateNy = update;
+    update = function(now) {
+        prevUpdateNy(now);
+
+        // Движение снежинок
+        for (let s of snowflakes) {
+            s.y += s.vy; s.x += s.vx + Math.sin(now / 900 + s.y * 0.02) * 0.35;
+            if (s.y > 480) { s.y = -5; s.x = Math.random() * 900; }
+            if (s.x < 0) s.x = 900; if (s.x > 900) s.x = 0;
+        }
+
+        if (!gameRunning || gameMode !== 'hub') return;
+
+        // Полёт снежков и попадание в игроков
+        for (let i = snowballs.length - 1; i >= 0; i--) {
+            const sb = snowballs[i];
+            sb.x += sb.vx; sb.y += sb.vy; sb.vy += 0.12; sb.life--;
+            let hit = sb.life <= 0 || sb.y > 400;
+            for (let id in remotePlayers) {
+                const rp = remotePlayers[id];
+                if (sb.x > rp.rx && sb.x < rp.rx + 28 && sb.y > rp.ry && sb.y < rp.ry + 46) {
+                    spawnParticles(sb.x, sb.y, '#e0f2fe', 18); SFX.coin(); hit = true; break;
+                }
+            }
+            if (hit) { spawnParticles(sb.x, sb.y, '#ffffff', 8); snowballs.splice(i, 1); }
+        }
+
+        // Управление снегоуборочной машиной в 1-м зале Хаба
+        if (hubRoom === 1 && snowplow.driven && !spectateTargetId) {
+            player.y = 354; player.vy = 0; player.grounded = true;
+            if (keys.left) { player.vx = -7.6; player.facing = -1; }
+            else if (keys.right) { player.vx = 7.6; player.facing = 1; }
+            else player.vx *= 0.85;
+
+            snowplow.x = Math.max(40, Math.min(3260, player.x - 25));
+            player.x = snowplow.x + 25;
+
+            // Сгребаем сугробы ковшом
+            for (let sp of snowPiles) {
+                if (!sp.cleared && Math.abs((snowplow.x + snowplow.w / 2) - (sp.x + sp.w / 2)) < 58) {
+                    sp.cleared = true;
+                    SFX.coin();
+                    spawnParticles(sp.x + 27, sp.y + 10, '#e0f2fe', 24);
+                    if (snowPiles.every(item => item.cleared)) {
+                        saveData.coins += 85;
+                        addQuestProgress('jobs', 1);
+                        saveProgress();
+                        SFX.win();
+                        spawnParticles(snowplow.x + 39, snowplow.y, '#ffd700', 40);
+                        setTimeout(() => { if (gameMode === 'hub' && hubRoom === 1) resetSnowJob(); }, 2500);
+                    }
+                }
+            }
+        }
+    };
+
+    // Отрисовка Ёлки, сугробов, снегоуборщика и снегопада
+    const prevDrawNy = draw;
+    draw = function(now) {
+        prevDrawNy(now);
+
+        if (gameMode === 'hub' && hubRoom === 1) {
+            ctx.save();
+            ctx.translate(-cameraX, -cameraY);
+
+            // Новогодняя неоновая Ёлка
+            const tx = nyTree.x, ty = nyTree.y;
+            ctx.fillStyle = '#78350f'; ctx.fillRect(tx + 36, ty + 145, 18, 25);
+            for (let tier = 0; tier < 3; tier++) {
+                ctx.fillStyle = tier % 2 === 0 ? '#15803d' : '#16a34a';
+                ctx.strokeStyle = '#00ff66'; ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(tx + 45, ty + tier * 36);
+                ctx.lineTo(tx + tier * 6, ty + 62 + tier * 42);
+                ctx.lineTo(tx + 90 - tier * 6, ty + 62 + tier * 42);
+                ctx.closePath(); ctx.fill(); ctx.stroke();
+            }
+            // Звезда и гирлянды
+            ctx.fillStyle = '#ffd700'; ctx.beginPath(); ctx.arc(tx + 45, ty - 5, 8, 0, Math.PI * 2); ctx.fill();
+            const cols = ['#ff007f', '#00f3ff', '#ffd700', '#a855f7'];
+            for (let g = 0; g < 8; g++) {
+                ctx.fillStyle = cols[(g + Math.floor(now / 300)) % cols.length];
+                ctx.beginPath(); ctx.arc(tx + 24 + (g % 3) * 20, ty + 45 + g * 12, 3.5, 0, Math.PI * 2); ctx.fill();
+            }
+            ctx.textAlign = 'center'; ctx.fillStyle = '#ffd700'; ctx.font = 'bold 12px sans-serif';
+            const giftReady = saveData.nyGiftDay !== getDayKey();
+            ctx.fillText(giftReady ? '🎄 ЁЛКА 2027: ПОДАРОК +300 🪙 [E]' : '🎄 С НОВЫМ ГОДОМ 2027! (Подарок забран)', tx + 45, ty - 20);
+
+            // Сугробы для снегоуборочной машины
+            for (let sp of snowPiles) {
+                if (sp.cleared) continue;
+                ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.arc(sp.x + 27, sp.y + 26, 26, Math.PI, 0); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 10px sans-serif';
+                ctx.fillText('❄️ СУГРОБ', sp.x + 27, sp.y - 6);
+            }
+
+            // Снегоуборочная машина
+            const sx = snowplow.x, sy = snowplow.y;
+            ctx.fillStyle = '#f59e0b'; ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2;
+            ctx.fillRect(sx + 12, sy + 10, 54, 24); ctx.strokeRect(sx + 12, sy + 10, 54, 24);
+            ctx.fillStyle = '#0ea5e9'; ctx.fillRect(sx + 24, sy, 28, 12); // кабина
+            // Неоновый ковш спереди
+            const bladeX = (snowplow.driven ? player.facing : 1) === 1 ? sx + 66 : sx - 4;
+            ctx.fillStyle = '#00f3ff'; ctx.fillRect(bladeX, sy + 12, 16, 26);
+            // Колёса
+            ctx.fillStyle = '#18181b';
+            ctx.beginPath(); ctx.arc(sx + 24, sy + 36, 8, 0, Math.PI * 2); ctx.arc(sx + 54, sy + 36, 8, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#fde047'; ctx.font = 'bold 11px sans-serif';
+            const leftCnt = snowPiles.filter(i => !i.cleared).length;
+            ctx.fillText(snowplow.driven ? `🚜 УБОРКА СНЕГА (Осталось: ${leftCnt}/5) • [E] Выйти` : '🚜 СНЕГОУБОРЩИК (+85 🪙) • [E] Сесть • [F] Снежок', sx + 39, sy - 10);
+
+            // Летящие снежки
+            ctx.fillStyle = '#ffffff';
+            for (let sb of snowballs) { ctx.beginPath(); ctx.arc(sb.x, sb.y, 5, 0, Math.PI * 2); ctx.fill(); }
+
+            ctx.restore();
+        }
+
+        // Падающий снег поверх экрана
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+        for (let s of snowflakes) {
+            ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+    };
+})();
+// === ЕДИНЫЙ ПАТЧ: УПРАВЛЕНИЕ ЗЗ (ДЛЯ ГА) + ДЕМОРГАН ("ДМ ПРОСТО ТАК") + АНТИ-АФК + /time ===
+(function initJailAndGzSystemClean() {
+    let serverGzEnabled = true; // глобальный статус ЗЗ в залах 1, 3, 4
+
+    // 1. Кнопка переключения ЗЗ в панели Главного Админа
+    const clearBtn = document.getElementById('btn-clear-cheats');
+    if (clearBtn && !document.getElementById('btn-toggle-gz')) {
+        const gzBtn = document.createElement('button');
+        gzBtn.id = 'btn-toggle-gz';
+        gzBtn.className = 'btn-unban';
+        gzBtn.textContent = '🛡️ ЗЗ В ХАБЕ: ВКЛ';
+        gzBtn.style.marginLeft = '4px';
+        clearBtn.parentNode.appendChild(gzBtn);
+
+        gzBtn.onclick = async () => {
+            if (adminRole !== 'main') return;
+            serverGzEnabled = !serverGzEnabled;
+            gzBtn.textContent = serverGzEnabled ? '🛡️ ЗЗ В ХАБЕ: ВКЛ' : '⚔️ ЗЗ В ХАБЕ: ВЫКЛ (PVP ВЕЗДЕ)';
+            gzBtn.className = serverGzEnabled ? 'btn-unban' : 'btn-ban';
+            const st = document.getElementById('admin-status-msg');
+            if (st) {
+                st.style.color = serverGzEnabled ? '#00ff66' : '#ef4444';
+                st.textContent = serverGzEnabled
+                    ? '✔ Зелёная Зона (1, 3, 4 залы) ВКЛЮЧЕНА'
+                    : '⚠️ Зелёная Зона ВЫКЛЮЧЕНА — PvP разрешено во всех залах (за ДМ просто так -> ДМГ)!';
+            }
+            SFX.coin();
+            fetch(`${DB_URL}/serverSettings/gzEnabled.json`, { method: 'PUT', body: JSON.stringify(serverGzEnabled) }).catch(() => {});
+        };
+    }
+
+    // Синхронизируем статус ЗЗ с сервера раз в 2 секунды
+    setInterval(async () => {
+        try {
+            const val = await fetch(`${DB_URL}/serverSettings/gzEnabled.json`).then(r => r.json());
+            if (typeof val === 'boolean') {
+                serverGzEnabled = val;
+                const gzBtn = document.getElementById('btn-toggle-gz');
+                if (gzBtn) {
+                    gzBtn.textContent = serverGzEnabled ? '🛡️ ЗЗ В ХАБЕ: ВКЛ' : '⚔️ ЗЗ В ХАБЕ: ВЫКЛ (PVP ВЕЗДЕ)';
+                    gzBtn.className = serverGzEnabled ? 'btn-unban' : 'btn-ban';
+                }
+            }
+        } catch (e) {}
+    }, 2000);
+
+    function isGreenZoneNow() {
+        if (gameMode === 'jail') return true; // в тюрьме ДМ всегда отключён
+        if (gameMode !== 'hub') return false;
+        if (hubRoom === 2) return false; // 2-й зал всегда DM-арена
+        return serverGzEnabled; // в 1, 3, 4 залах зависит от переключателя ГА
+    }
+
+    // 2. Динамическая проверка ЗЗ в update и draw
+    const prevUpdateGzDyn = update;
+    update = function(now) {
+        prevUpdateGzDyn(now);
+        const gzActive = isGreenZoneNow();
+        if (gzActive && typeof pvpBullets !== 'undefined') {
+            pvpBullets.length = 0;
+            if (typeof meleeSlashTimer !== 'undefined') meleeSlashTimer = 0;
+        }
+        const atkBtn = document.getElementById('hud-atk-btn');
+        if (atkBtn) {
+            if (gameMode === 'hub' && !gzActive && !spectateTargetId) atkBtn.classList.remove('hidden');
+            else atkBtn.classList.add('hidden');
+        }
+    };
+
+    const prevDrawGzDyn = draw;
+    draw = function(now) {
+        prevDrawGzDyn(now);
+        if (gameMode === 'hub' && gameRunning && !spectateTargetId) {
+            ctx.save();
+            ctx.fillStyle = '#060810';
+            ctx.fillRect(canvas.width - 335, 6, 329, 24);
+            ctx.font = 'bold 12px sans-serif';
+            ctx.textAlign = 'right';
+            if (isGreenZoneNow()) {
+                ctx.fillStyle = '#00ff66';
+                ctx.fillText('🛡️ ЗЕЛЁНАЯ ЗОНА (ОРУЖИЕ ЗАБЛОКИРОВАНО)', canvas.width - 14, 22);
+            } else {
+                ctx.fillStyle = '#ef4444';
+                ctx.fillText('⚔️ PVP РАЗРЕШЕНО [G] (ДМ ПРОСТО ТАК = ДМГ)', canvas.width - 14, 22);
+            }
+            ctx.restore();
+        }
+    };
+
+    window.addEventListener('keydown', e => {
+        if (e.code === 'KeyG' && gameMode === 'hub' && isGreenZoneNow() && gameRunning && !spectateTargetId) {
+            e.stopImmediatePropagation();
+            if (saveData && saveData.nickname) {
+                chatBubbles[saveData.nickname] = {text: '🛡️ Здесь Зелёная Зона! Оружие убрано.', until: Date.now() + 2000};
+            }
+            SFX.die();
+        }
+    }, true);
+
+    // 3. ОТДЕЛЬНЫЙ ЗАЛ: ДЕМОРГАН (ТЮРЬМА)
+    function formatJailTime(totalSec) {
+        const s = Math.max(0, Math.floor(totalSec));
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const sec = s % 60;
+        const pad = n => (n < 10 ? '0' + n : String(n));
+        return `${pad(h)}ч ${pad(m)}м ${pad(sec)}с`;
+    }
+
+    function isJailed() {
+        return isLoggedIn && saveData && (Number(saveData.jailSec) || 0) > 0;
+    }
+
+    window.startJailRoom = function() {
+        if (!isLoggedIn || isBanned) return;
+        stopSpectate(false);
+        initAudio();
+        gameMode = 'jail';
+        levelTheme = '#ef4444';
+        boss = null; goal = null; monsterBot = null;
+        movingPlats = []; fallingPlats = []; hazards = []; coins = []; bouncePads = []; boostPads = []; portals = []; magnets = []; jetpacks = [];
+        hubPanels = []; hubPortals = []; hubRoomPortals = []; hubCrystals = []; hubMiningNodes = []; hubChest = null;
+
+        platforms = [
+            {x: 0, y: 400, w: 1200, h: 400},
+            {x: 0, y: -200, w: 24, h: 620},
+            {x: 1176, y: -200, w: 24, h: 620},
+            {x: 120, y: 310, w: 180, h: 16},
+            {x: 900, y: 310, w: 180, h: 16}
+        ];
+
+        resetPlayer(600, 320);
+        hideAll();
+        chatOverlay.classList.remove('hidden');
+        modeHud.innerHTML = `🔒 ДЕМОРГАН: <span id="jail-hud-time">${formatJailTime(saveData.jailSec)}</span>`;
+        gameRunning = true;
+        lastActivityTs = Date.now();
+        syncOnlineLoop();
+    };
+
+    // Блокируем выход из Деморгана в любые режимы, уровни и залы
+    function guardJailAccess(origFn) {
+        return function(...args) {
+            if (isJailed() && !spectateTargetId) {
+                startJailRoom();
+                return;
+            }
+            return origFn.apply(this, args);
+        };
+    }
+    startHub = guardJailAccess(startHub);
+    startLevel = guardJailAccess(startLevel);
+    startBossFight = guardJailAccess(startBossFight);
+    startEndless = guardJailAccess(startEndless);
+    if (typeof startEventLava === 'function') startEventLava = guardJailAccess(startEventLava);
+    if (typeof startEventMonster === 'function') startEventMonster = guardJailAccess(startEventMonster);
+    openLevels = guardJailAccess(openLevels);
+    openShop = guardJailAccess(openShop);
+
+    const origOpenMenu = openMenu;
+    openMenu = function() {
+        if (isJailed() && !spectateTargetId) {
+            origOpenMenu();
+            const sub = menuScreen.querySelector('h2');
+            if (sub) sub.innerHTML = `🔒 ВЫ В ДЕМОРГАНЕ (${formatJailTime(saveData.jailSec)})`;
+            return;
+        }
+        const sub = menuScreen.querySelector('h2');
+        if (sub) sub.textContent = 'NEON PARKOUR ONLINE';
+        origOpenMenu();
+    };
+
+    setInterval(() => {
+        if (isJailed() && gameMode !== 'jail' && gameMode !== 'menu' && !spectateTargetId) {
+            startJailRoom();
+        }
+    }, 500);
+
+    // 4. ЧЕСТНЫЙ ТАЙМЕР ОТСИДКИ (ТОЛЬКО В КАМЕРЕ) + АНТИ-АФК (45 СЕК -> КИК В МЕНЮ)
+    let lastActivityTs = Date.now();
+    ['keydown', 'pointerdown', 'touchstart'].forEach(evName => {
+        window.addEventListener(evName, () => { lastActivityTs = Date.now(); }, {passive: true});
+    });
+
+    setInterval(() => {
+        if (!isLoggedIn || isBanned || !isJailed()) return;
+        if (gameMode === 'jail' && gameRunning && !spectateTargetId) {
+            if (Date.now() - lastActivityTs > 45000) {
+                saveProgress();
+                gameRunning = false;
+                chatOverlay.classList.add('hidden');
+                openMenu();
+                alert('💤 Вы были кикнуты на главный экран за АФК в Деморгане! В меню время заключения не идёт.');
+                return;
+            }
+
+            saveData.jailSec = Math.max(0, (Number(saveData.jailSec) || 0) - 1);
+            const hudEl = document.getElementById('jail-hud-time');
+            if (hudEl) hudEl.textContent = formatJailTime(saveData.jailSec);
+
+            if (saveData.jailSec % 5 === 0) saveProgress();
+
+            if (saveData.jailSec <= 0) {
+                saveData.jailSec = 0;
+                saveData.jailReason = '';
+                saveProgress();
+                SFX.win();
+                alert('🔓 Ваш срок в Деморгане окончен! Больше не нарушайте правила.');
+                startHub(1, false, false);
+            }
+        }
+    }, 1000);
+
+    // Отрисовка камеры и решёток
+    const prevDrawJail = draw;
+    draw = function(now) {
+        prevDrawJail(now);
+        if (gameMode !== 'jail') return;
+
+        ctx.save();
+        ctx.translate(-cameraX, -cameraY);
+
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.35)';
+        ctx.lineWidth = 4;
+        for (let bx = 80; bx <= 1120; bx += 55) {
+            ctx.beginPath(); ctx.moveTo(bx, -50); ctx.lineTo(bx, 400); ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.65)';
+        ctx.beginPath(); ctx.moveTo(24, 120); ctx.lineTo(1176, 120); ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ef4444';
+        ctx.font = 'bold 20px sans-serif';
+        ctx.fillText('🔒 ДЕМОРГАН (ТЮРЬМА СЕРВЕРА)', 600, 75);
+
+        ctx.fillStyle = '#ffd700';
+        ctx.font = 'bold 15px sans-serif';
+        ctx.fillText(`⏳ ОСТАЛОСЬ СИДЕТЬ: ${formatJailTime(saveData.jailSec || 0)}`, 600, 105);
+
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillText(`Причина: ${saveData.jailReason || 'ДМ просто так'} • Команда /time в чат • АФК > 45с = кик в меню`, 600, 155);
+
+        ctx.restore();
+    };
+
+    // 5. КОМАНДА /time В ЧАТЕ
+    const chatSendBtn = document.getElementById('chat-send-btn');
+    const chatInp = document.getElementById('chat-input');
+    function handleSlashTimeCommand(e) {
+        if (!chatInp) return;
+        const val = chatInp.value.trim().toLowerCase();
+        if (val === '/time') {
+            if (e) { e.preventDefault(); e.stopImmediatePropagation(); }
+            chatInp.value = '';
+            chatInp.blur();
+            const msgText = isJailed()
+                ? `⏳ Осталось в ДМГ: ${formatJailTime(saveData.jailSec)} (${saveData.jailReason || 'ДМ просто так'})`
+                : `🕒 Вы на свободе! Серверное время: ${new Date().toLocaleTimeString('ru-RU')}`;
+            if (saveData && saveData.nickname) {
+                chatBubbles[saveData.nickname] = {text: msgText, until: Date.now() + 5000};
+            }
+            const d = document.createElement('div');
+            d.className = 'chat-msg';
+            d.innerHTML = `<span class="cid">[СИСТЕМА]</span> <span style="color:#ffd700;font-weight:800">${msgText}</span>`;
+            chatMessagesEl.appendChild(d);
+            chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+            SFX.coin();
+            return true;
+        }
+        return false;
+    }
+    if (chatSendBtn) chatSendBtn.addEventListener('click', handleSlashTimeCommand, true);
+    if (chatInp) chatInp.addEventListener('keydown', e => { if (e.key === 'Enter') handleSlashTimeCommand(e); }, true);
+
+    // 6. КНОПКА "🔒 В ДМГ" ПРИ СЛЕЖКЕ (С ВЫБОРОМ ЧАСОВ, МИНУТ И СЕКУНД + ПРИЧИНА "ДМ ПРОСТО ТАК")
+    const specBar = document.getElementById('spec-admin-tools');
+    if (specBar && !document.getElementById('btn-spec-jail')) {
+        const jailModal = document.createElement('div');
+        jailModal.id = 'jail-modal';
+        jailModal.className = 'screen hidden';
+        jailModal.style.zIndex = '45';
+        jailModal.innerHTML = `
+            <div class="auth-card" style="border-color:#ef4444;max-width:390px">
+                <h3 style="color:#ef4444;text-transform:uppercase">🔒 ПОСАДИТЬ В ДЕМОРГАН</h3>
+                <div id="jail-modal-target" style="font-size:.8rem;color:#ffd700;font-weight:800">Игрок: -</div>
+                <div style="display:flex;gap:6px;justify-content:center;align-items:center">
+                    <div style="flex:1"><div style="font-size:.66rem;color:#94a3b8">ЧАСЫ</div><input type="number" id="jail-h" class="nick-input" style="width:100%;text-align:center" value="0" min="0" max="99"></div>
+                    <div style="flex:1"><div style="font-size:.66rem;color:#94a3b8">МИНУТЫ</div><input type="number" id="jail-m" class="nick-input" style="width:100%;text-align:center" value="15" min="0" max="59"></div>
+                    <div style="flex:1"><div style="font-size:.66rem;color:#94a3b8">СЕКУНДЫ</div><input type="number" id="jail-s" class="nick-input" style="width:100%;text-align:center" value="0" min="0" max="59"></div>
+                </div>
+                <input type="text" id="jail-reason-inp" class="nick-input" value="ДМ просто так" placeholder="Причина (например: ДМ просто так)">
+                <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap">
+                    <button class="btn-ban" id="btn-confirm-jail" style="padding:7px 14px">🔒 ПОСАДИТЬ</button>
+                    <button class="btn-unban" id="btn-release-jail" style="padding:7px 12px">🔓 ВЫПУСТИТЬ</button>
+                    <button class="btn-back" id="btn-cancel-jail">Отмена</button>
+                </div>
+            </div>
+        `;
+        document.querySelector('.canvas-container').appendChild(jailModal);
+
+        const jailBtn = document.createElement('button');
+        jailBtn.id = 'btn-spec-jail';
+        jailBtn.className = 'btn-top red';
+        jailBtn.textContent = '🔒 В ДМГ';
+        jailBtn.style.fontWeight = '900';
+        specBar.appendChild(jailBtn);
+
+        function getSpecTargetName() {
+            const fromRemote = spectateTargetId && remotePlayers[spectateTargetId] ? remotePlayers[spectateTargetId].name : '';
+            const fromOnline = spectateTargetId ? (allOnlinePlayers.find(p => p.pid === spectateTargetId) || {}).name : '';
+            return (fromRemote || fromOnline || spectateTargetNick || '').trim();
+        }
+
+        jailBtn.onclick = () => {
+            const tNick = getSpecTargetName();
+            if (!tNick) return;
+            document.getElementById('jail-modal-target').textContent = `Игрок: ${tNick}`;
+            jailModal.classList.remove('hidden');
+        };
+        document.getElementById('btn-cancel-jail').onclick = () => jailModal.classList.add('hidden');
+
+        async function sendJailPacket(sec, reason) {
+            const tNick = getSpecTargetName();
+            if (!tNick) return;
+            const sKey = toSafeKey(tNick);
+            await fetch(`${DB_URL}/gifts/${sKey}.json`, {
+                method: 'POST',
+                body: JSON.stringify({ type: 'jailCmd', sec, reason, ts: Date.now() })
+            });
+            SFX.win();
+            jailModal.classList.add('hidden');
+        }
+
+        document.getElementById('btn-confirm-jail').onclick = () => {
+            const h = Math.max(0, parseInt(document.getElementById('jail-h').value, 10) || 0);
+            const m = Math.max(0, parseInt(document.getElementById('jail-m').value, 10) || 0);
+            const s = Math.max(0, parseInt(document.getElementById('jail-s').value, 10) || 0);
+            const total = h * 3600 + m * 60 + s;
+            if (total <= 0) { alert('Укажи время больше 0 секунд!'); return; }
+            const reason = document.getElementById('jail-reason-inp').value.trim() || 'ДМ просто так';
+            sendJailPacket(total, reason);
+        };
+
+        document.getElementById('btn-release-jail').onclick = () => {
+            sendJailPacket(0, '');
+        };
+    }
+
+    // 7. ПРИЁМ КОМАНДЫ ПОСАДКИ И ОСВОБОЖДЕНИЯ ИЗ ДЕМОРГАНА
+    setInterval(async () => {
+        if (!isLoggedIn || isBanned || !saveData.nickname) return;
+        try {
+            const sKey = toSafeKey(saveData.nickname);
+            const gifts = await fetch(`${DB_URL}/gifts/${sKey}.json`).then(r => r.json());
+            if (!gifts) return;
+
+            const jKeys = Object.keys(gifts).filter(k => gifts[k] && gifts[k].type === 'jailCmd');
+            for (const k of jKeys) {
+                const j = gifts[k];
+                await fetch(`${DB_URL}/gifts/${sKey}/${k}.json`, { method: 'DELETE' });
+                const sec = Math.max(0, Number(j.sec) || 0);
+                saveData.jailSec = sec;
+                saveData.jailReason = j.reason || 'ДМ просто так';
+                saveProgress();
+                if (sec > 0) {
+                    SFX.die();
+                    startJailRoom();
+                } else if (gameMode === 'jail') {
+                    SFX.win();
+                    alert('🔓 Администратор выпустил вас из Деморгана!');
+                    startHub(1, false, false);
+                }
+            }
+        } catch (e) {}
+    }, 350);
+
+    // 8. ОТОБРАЖЕНИЕ ДЕМОРГАНА В СЛЕЖКЕ У АДМИНОВ И МОДЕРОВ
+    const origGetRoom = getRoomKey;
+    getRoomKey = function() {
+        if (spectateTargetId) return 'spec';
+        if (gameMode === 'jail') return 'jail_room';
+        return origGetRoom();
+    };
+    const origGetRealMap = getRealMapKey;
+    getRealMapKey = function() {
+        if (gameMode === 'jail') return 'jail_room';
+        return origGetRealMap();
+    };
+})();
+// === СВЯЗУЮЩИЙ ФИКС: ПРИВЯЗКА НОВЫХ 15K-ЗАЛОВ К КНОПКЕ МЕНЮ + СУГРОБЫ И ЁЛКА В 1-М ЗАЛЕ ===
+(function fixMegaHubAndSnowSync() {
+    // 1. Принудительно привязываем кнопку "ОБЩИЙ ХАБ" и кнопки возврата из финиша к новой startHub
+    const btnHub = document.getElementById('btn-start-hub');
+    if (btnHub) btnHub.onclick = () => startHub(1, false, false);
+    const btnEndHub = document.getElementById('btn-end-hub');
+    if (btnEndHub) btnEndHub.onclick = () => startHub(1, false, false);
+
+    // 2. Рисуем снежные шапки на всех платформах в Хабе и сугробы на земле
+    const prevDrawSnowCaps = draw;
+    draw = function(now) {
+        prevDrawSnowCaps(now);
+        if (gameMode === 'hub') {
+            ctx.save();
+            ctx.translate(-cameraX, -cameraY);
+            // Красивые пушистые снежные шапки на каждой платформе во всех залах Хаба
+            for (let pl of platforms) {
+                if (pl.w > 40 && pl.y > -400) {
+                    ctx.fillStyle = '#f8fafc';
+                    ctx.fillRect(pl.x, pl.y - 3, pl.w, 6);
+                    ctx.fillStyle = '#bae6fd';
+                    for (let sx = pl.x + 12; sx < pl.x + pl.w - 12; sx += 36) {
+                        ctx.beginPath();
+                        ctx.arc(sx, pl.y + 3, 5, 0, Math.PI);
+                        ctx.fill();
+                    }
+                }
+            }
+            ctx.restore();
+        }
+    };
+})();
+// === ЕДИНЫЙ МЕГА-ПАТЧ (ЧАСТЬ 1 ИЗ 2) ===
+(function installAllMissingFeatures() {
+    // 1. БАЗА ОРУЖИЯ (ЛАВКА vs РЕДКИЕ ЛИМИТКИ ПАССА)
+    const SHOP_WEAPONS = [
+        {id:'fists',    name:'👊 Кулаки',           price:0,     dmg:15, range:48,  cd:22, type:'melee',  color:'#e2e8f0', limited:false},
+        {id:'knuckles', name:'🥊 Кибер-Кастет',     price:1200,  dmg:26, range:56,  cd:18, type:'melee',  color:'#00f3ff', limited:false},
+        {id:'baton',    name:'🏏 Шоковая Дубинка',  price:2800,  dmg:36, range:72,  cd:20, type:'melee',  color:'#facc15', limited:false},
+        {id:'pistol',   name:'🔫 Импульс-Пистолет', price:5500,  dmg:32, range:500, cd:20, type:'ranged', color:'#38bdf8', limited:false},
+        {id:'flamer',   name:'🔥 Плазмо-Огнемёт',   price:11000, dmg:52, range:580, cd:34, type:'ranged', color:'#ff6b00', limited:false}
+    ];
+    const LIMITED_WEAPONS = [
+        {id:'lim_candy',   name:'🍭 [ЛИМИТ] Леденец-Молот',      price:0, dmg:34, range:75,  cd:21, type:'melee',  color:'#f43f5e', limited:true, source:'Free Pass (30 ур.)'},
+        {id:'lim_scythe',  name:'❄️ [ЛИМИТ] Морозная Коса 2027', price:0, dmg:44, range:92,  cd:23, type:'melee',  color:'#7dd3fc', limited:true, source:'Free Pass (60 ур.)'},
+        {id:'lim_katana',  name:'⚔️ [ЛИМИТ] Клинок Зимы',        price:0, dmg:50, range:96,  cd:20, type:'melee',  color:'#ffd700', limited:true, source:'Neon Pass (20 ур.)'},
+        {id:'lim_quantum', name:'🔮 [ЛИМИТ] Квантовый Луч',      price:0, dmg:48, range:600, cd:17, type:'ranged', color:'#e879f9', limited:true, source:'Neon Pass (40 ур.)'},
+        {id:'lim_nygun',   name:'🎄 [ЛИМИТ] Пушка Санты 2027',   price:0, dmg:72, range:660, cd:36, type:'ranged', color:'#00ff66', limited:true, source:'Neon Pass (60 ур.)'}
+    ];
+    const ALL_WEAPONS = [...SHOP_WEAPONS, ...LIMITED_WEAPONS];
+
+    function ensureExtraSave() {
+        if (!saveData.ownedWeapons) saveData.ownedWeapons = ['fists'];
+        if (!saveData.equippedWeapon) saveData.equippedWeapon = 'fists';
+        if (!saveData.battlePass60) saveData.battlePass60 = {xp: 0, premium: false, claimedFree: {}, claimedPrem: {}};
+        saveData.battlePass60.claimedFree = saveData.battlePass60.claimedFree || {};
+        saveData.battlePass60.claimedPrem = saveData.battlePass60.claimedPrem || {};
+    }
+    function getCurWeapon() {
+        ensureExtraSave();
+        return ALL_WEAPONS.find(w => w.id === saveData.equippedWeapon) || ALL_WEAPONS[0];
+    }
+
+    // 2. ПЕРЕМЕННЫЕ ДЛЯ 15K-ЗАЛОВ, СНЕГОУБОРЩИКА (+130), ПОДЗЕМНЫХ ВАГОНЕТОК И КАРТЫ [M]
+    let hubWaypoints = [], mapMarker = null;
+    let snowplow = {x: 680, y: 356, w: 82, h: 44, vx: 0, driven: false, load: 0, maxLoad: 6};
+    let snowDropZone = {x: 190, y: 335, w: 96, h: 65};
+    let snowPiles = [];
+    let nyTree = {x: 12500, y: 230, w: 90, h: 170};
+    let minecarts = [], activeCart = null;
+    let playerHp = 100, attackCooldown = 0, meleeSlashTimer = 0, pvpBullets = [], remoteHpMap = {};
+    const weaponShopBox = {x: 300, y: 330, w: 80, h: 70};
+    let serverGzEnabled = true;
+
+    function resetSnowJob() {
+        snowplow.load = 0;
+        snowPiles = [
+            {x: 1100, y: 372, w: 58, h: 28, cleared: false},
+            {x: 2600, y: 372, w: 58, h: 28, cleared: false},
+            {x: 4500, y: 372, w: 58, h: 28, cleared: false},
+            {x: 6800, y: 372, w: 58, h: 28, cleared: false},
+            {x: 9200, y: 372, w: 58, h: 28, cleared: false},
+            {x: 11600, y: 372, w: 58, h: 28, cleared: false}
+        ];
+    }
+    resetSnowJob();
+
+    function isGreenZoneNow() {
+        if (gameMode === 'jail') return true;
+        if (gameMode !== 'hub') return false;
+        if (hubRoom === 2) return false;
+        return serverGzEnabled;
+    }
+
+    // 3. ПОЛНАЯ ПЕРЕСТРОЙКА ВСЕХ 4 ЗАЛОВ ХАБА (15 000 – 16 500 PX + ПОДЗЕМНЫЙ 3-Й ЗАЛ)
+    startHub = function(roomNum = 1, keepSpec = false, spawnFromRight = false) {
+        if (isBanned || !isLoggedIn) return;
+        if (isJailed() && !keepSpec) { startJailRoom(); return; }
+        if (!keepSpec) stopSpectate(false);
+        initAudio();
+        gameMode = 'hub'; hubRoom = roomNum; boss = null; goal = null; monsterBot = null;
+        movingPlats = []; fallingPlats = []; hazards = []; coins = []; boostPads = []; portals = []; magnets = []; jetpacks = [];
+        hubPanels = []; hubPortals = []; hubRoomPortals = []; hubCrystals = []; hubMiningNodes = []; hubChest = null;
+        hubWaypoints = []; minecarts = []; activeCart = null;
+        snowplow.driven = false; snowplow.x = 680; snowplow.vx = 0;
+        playerHp = 100;
+
+        if (roomNum === 1) {
+            hubWidth = 15500; levelTheme = '#00ff66';
+            platforms = [{x: 0, y: 400, w: 15500, h: 400}, {x: 0, y: -450, w: 24, h: 870}, {x: 15476, y: -450, w: 24, h: 870}];
+            bouncePads = []; boostPads = [];
+            for (let sx = 450; sx < 14400; sx += 950) {
+                platforms.push({x: sx, y: 280, w: 280, h: 20}, {x: sx + 380, y: 170, w: 280, h: 20});
+                bouncePads.push({x: sx + 310, y: 390, w: 46, h: 10});
+                if (sx % 1900 === 450) boostPads.push({x: sx + 120, y: 392, w: 90, h: 8});
+            }
+            [600, 3200, 5900, 8600, 11400, 14100].forEach((px, idx) => hubPanels.push({id: idx + 1, x: px, y: 226, w: 36, h: 54, broken: true, cooldown: 0}));
+            for (let k = 0; k < 10; k++) hubCrystals.push({x: 1200 + k * 1300, y: 130, taken: false});
+            resetSnowJob();
+            hubRoomPortals = [{x: 15320, y: 300, w: 66, h: 100, targetRoom: 2, fromRight: false, label: '→ ЗАЛ 2: ⚔️ DM-АРЕНА (PVP)', color: '#ef4444'}];
+            hubWaypoints = [
+                {x: 240, y: 360, icon: '🔥', label: 'Снегоплавильня (Сдача снега)'},
+                {x: 680, y: 360, icon: '🚜', label: 'Снегоуборщик (+130 🪙)'},
+                {x: 5900, y: 240, icon: '⚡', label: 'Электрощитки (+25 🪙)'},
+                {x: 12500, y: 260, icon: '🎄', label: 'Новогодняя Ёлка 2027 (+300 🪙)'},
+                {x: 15340, y: 330, icon: '⚔️', label: 'Портал в DM-Арену (Зал 2)'}
+            ];
+        } else if (roomNum === 2) {
+            hubWidth = 15000; levelTheme = '#ef4444';
+            platforms = [{x: 0, y: 400, w: 15000, h: 400}, {x: 0, y: -450, w: 24, h: 870}, {x: 14976, y: -450, w: 24, h: 870}];
+            bouncePads = []; boostPads = [];
+            for (let ax = 700; ax < 14200; ax += 850) {
+                platforms.push({x: ax, y: 295, w: 240, h: 18}, {x: ax + 320, y: 185, w: 260, h: 18}, {x: ax + 140, y: 75, w: 200, h: 18});
+                bouncePads.push({x: ax + 260, y: 390, w: 46, h: 10});
+                boostPads.push({x: ax + 580, y: 392, w: 80, h: 8});
+            }
+            cargoBox = {x: 4200, y: 364, w: 30, h: 36, carried: false};
+            cargoDrop = {x: 11800, y: 345, w: 54, h: 55};
+            hubRoomPortals = [
+                {x: 70, y: 300, w: 62, h: 100, targetRoom: 1, fromRight: true, label: '← ЗАЛ 1: ПЛОЩАДЬ', color: '#00ff66'},
+                {x: 14820, y: 300, w: 62, h: 100, targetRoom: 3, fromRight: false, label: '→ ЗАЛ 3: 🚇 ПОДЗЕМНАЯ ШАХТА', color: '#b537f2'}
+            ];
+            hubWaypoints = [
+                {x: 340, y: 350, icon: '🔫', label: 'Оружейная Лавка [E]'},
+                {x: 4200, y: 360, icon: '📦', label: 'Склад Грузов'},
+                {x: 7500, y: 200, icon: '⚔️', label: 'Центр DM-Арены (PvP)'},
+                {x: 11800, y: 350, icon: '🏁', label: 'Сдача Груза (+55 🪙)'},
+                {x: 14840, y: 330, icon: '⛏️', label: 'Портал в Подземную Шахту'}
+            ];
+        } else if (roomNum === 3) {
+            hubWidth = 16000; levelTheme = '#b537f2';
+            platforms = [
+                {x: 0, y: -400, w: 24, h: 2050}, {x: 15976, y: -400, w: 24, h: 2050},
+                {x: 0, y: 400, w: 1450, h: 40}, {x: 14550, y: 400, w: 1450, h: 40},
+                {x: 1150, y: 580, w: 320, h: 22}, {x: 820, y: 760, w: 360, h: 22},
+                {x: 14500, y: 580, w: 320, h: 22}, {x: 14820, y: 760, w: 360, h: 22},
+                {x: 1250, y: 780, w: 13500, h: 26},
+                {x: 1800, y: 1120, w: 12400, h: 26},
+                {x: 2400, y: 1460, w: 11200, h: 40}
+            ];
+            bouncePads = [
+                {x: 1350, y: 770, w: 50, h: 10}, {x: 14600, y: 770, w: 50, h: 10}, {x: 14950, y: 570, w: 50, h: 10},
+                {x: 2050, y: 1110, w: 50, h: 10}, {x: 13900, y: 1110, w: 50, h: 10},
+                {x: 2650, y: 1450, w: 50, h: 10}, {x: 13300, y: 1450, w: 50, h: 10},
+                {x: 7800, y: 1450, w: 54, h: 10}, {x: 7800, y: 1110, w: 54, h: 10}
+            ];
+            movingPlats = [
+                {x: 7650, y: 600, sx: 7650, sy: 600, w: 150, h: 18, dx: 0, dy: 165, spd: 0.0024, phase: 0, vx: 0, vy: 0},
+                {x: 8050, y: 950, sx: 8050, sy: 950, w: 150, h: 18, dx: 0, dy: 160, spd: 0.0024, phase: 1.5, vx: 0, vy: 0},
+                {x: 8450, y: 1290, sx: 8450, sy: 1290, w: 150, h: 18, dx: 0, dy: 160, spd: 0.0024, phase: 3.0, vx: 0, vy: 0}
+            ];
+            jetpacks = [{x: 7800, y: 1400, taken: false}];
+            let nid = 1;
+            for (let x1 = 2200; x1 <= 13200; x1 += 2750) hubMiningNodes.push({id: nid++, x: x1, y: 742, w: 32, h: 38, ready: true, cd: 0});
+            for (let x2 = 2800; x2 <= 12800; x2 += 2500) hubMiningNodes.push({id: nid++, x: x2, y: 1082, w: 32, h: 38, ready: true, cd: 0});
+            for (let x3 = 3500; x3 <= 12500; x3 += 2250) hubMiningNodes.push({id: nid++, x: x3, y: 1422, w: 32, h: 38, ready: true, cd: 0});
+            minecarts = [
+                {id: 1, x: 1650, y: 744, w: 66, h: 36, vx: 0, minX: 1320, maxX: 14550},
+                {id: 2, x: 14100, y: 744, w: 66, h: 36, vx: 0, minX: 1320, maxX: 14550},
+                {id: 3, x: 2250, y: 1084, w: 66, h: 36, vx: 0, minX: 1880, maxX: 14050},
+                {id: 4, x: 13500, y: 1084, w: 66, h: 36, vx: 0, minX: 1880, maxX: 14050},
+                {id: 5, x: 2900, y: 1424, w: 66, h: 36, vx: 0, minX: 2480, maxX: 13450}
+            ];
+            hubRoomPortals = [
+                {x: 70, y: 300, w: 62, h: 100, targetRoom: 2, fromRight: true, label: '← ЗАЛ 2: DM-АРЕНА', color: '#ef4444'},
+                {x: 15820, y: 300, w: 62, h: 100, targetRoom: 4, fromRight: false, label: '→ ЗАЛ 4: СТАДИОН ГОНОК', color: '#ffd700'}
+            ];
+            hubWaypoints = [
+                {x: 1300, y: 400, icon: '🕳️', label: 'Спуск под землю (Запад)'},
+                {x: 1650, y: 750, icon: '🛒', label: 'Вагонетки на рельсах [E]'},
+                {x: 7800, y: 1100, icon: '🛗', label: 'Шахтные лифты и Руда'},
+                {x: 14650, y: 400, icon: '🪜', label: 'Подъём к Залу 4'}
+            ];
+        } else {
+            hubWidth = 16500; levelTheme = '#ffd700';
+            platforms = [{x: 0, y: 400, w: 16500, h: 400}, {x: 0, y: -450, w: 24, h: 870}, {x: 16476, y: -450, w: 24, h: 870}];
+            bouncePads = []; boostPads = [];
+            for (let gx = 450; gx < 14200; gx += 1000) {
+                platforms.push({x: gx, y: 280, w: 260, h: 20}, {x: gx + 360, y: 160, w: 260, h: 20}, {x: gx + 700, y: 50, w: 240, h: 20});
+                bouncePads.push({x: gx + 300, y: 390, w: 46, h: 10});
+                boostPads.push({x: gx + 100, y: 392, w: 110, h: 8});
+            }
+            hubChest = {x: 8200, y: 14, w: 42, h: 36, opened: false};
+            hubPortals = [
+                {x: 14600, y: 305, w: 56, h: 95, lvl: 1, label: 'ГОНКА: УР. 1', color: '#00f3ff'},
+                {x: 14900, y: 305, w: 56, h: 95, lvl: 25, label: 'БОСС: УР. 25', color: '#b537f2'},
+                {x: 15200, y: 305, w: 56, h: 95, lvl: 50, label: 'МЕГА-БОСС: 50', color: '#ff007f'},
+                {x: 15500, y: 305, w: 56, h: 95, lvl: 100, label: 'ФИНАЛ: УР. 100', color: '#ef4444'},
+                {x: 15850, y: 305, w: 56, h: 95, lvl: 0, label: 'СЛУЧАЙНЫЙ (1-100)', color: '#00ff66'}
+            ];
+            hubRoomPortals = [{x: 70, y: 300, w: 62, h: 100, targetRoom: 3, fromRight: true, label: '← ЗАЛ 3: ПОДЗЕМНАЯ ШАХТА', color: '#b537f2'}];
+            hubWaypoints = [
+                {x: 3500, y: 360, icon: '⚡', label: 'Скоростная Трек-зона'},
+                {x: 8200, y: 30, icon: '🎁', label: 'Сундук Чемпиона (+100 🪙)'},
+                {x: 15200, y: 330, icon: '🌀', label: 'Порталы Уровней (1-100)'}
+            ];
+        }
+
+        resetPlayer(spawnFromRight ? (hubWidth - 260) : 180, 320);
+        hideAll();
+        chatOverlay.classList.remove('hidden');
+        const rNames = {1:'ЗАЛ 1: ПЛОЩАДЬ (15.5k)', 2:'ЗАЛ 2: ⚔️ DM-АРЕНА (15k)', 3:'ЗАЛ 3: 🚇 ПОДЗЕМНАЯ ШАХТА (16k)', 4:'ЗАЛ 4: СТАДИОН (16.5k)'};
+        modeHud.innerHTML = spectateTargetId ? `👁️ СЛЕЖКА: <span>${rNames[roomNum]}</span>` : `ХАБ: <span>${rNames[roomNum]}</span>`;
+        gameRunning = true;
+        syncOnlineLoop();
+    };
+
+    const btnHubMenu = document.getElementById('btn-start-hub');
+    if (btnHubMenu) btnHubMenu.onclick = () => startHub(1, false, false);
+    const btnHubEnd = document.getElementById('btn-end-hub');
+    if (btnHubEnd) btnHubEnd.onclick = () => startHub(1, false, false);
+
+    // 4. КНОПКИ В HUD: КАРТА [M], УДАР [G], NEON PASS (60)
+    const hudLeft = document.querySelector('.hud-left');
+    if (hudLeft && !document.getElementById('open-map-btn')) {
+        const mBtn = document.createElement('button');
+        mBtn.id = 'open-map-btn'; mBtn.className = 'btn-top'; mBtn.textContent = '🗺️ КАРТА [M]';
+        mBtn.style.cssText = 'border-color:#00ff66;color:#00ff66';
+        mBtn.onclick = toggleHubMap;
+
+        const bpBtn = document.createElement('button');
+        bpBtn.id = 'open-bp-btn'; bpBtn.className = 'btn-top gold'; bpBtn.textContent = '❄️ NEON PASS (60)';
+        bpBtn.style.cssText = 'border-color:#38bdf8;color:#7dd3fc;background:rgba(56,189,248,.16)';
+        bpBtn.onclick = () => { renderBp60(); bpScreen60.classList.remove('hidden'); };
+
+        const atkBtn = document.createElement('button');
+        atkBtn.id = 'hud-atk-btn'; atkBtn.className = 'btn-top red hidden'; atkBtn.textContent = '⚔️ УДАР [G]';
+        atkBtn.onclick = performHubAttack;
+
+        hudLeft.append(mBtn, bpBtn, atkBtn);
+    }
+
+    // 5. ИНТЕРАКТИВНАЯ КАРТА ЗАЛА [M] С ПОСТАНОВКОЙ МЕТОК
+    const mapScreen = document.createElement('div');
+    mapScreen.id = 'hub-map-screen'; mapScreen.className = 'screen hidden'; mapScreen.style.zIndex = '26';
+    mapScreen.innerHTML = `
+        <div class="admin-box" style="border-color:#00f3ff;max-width:740px">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
+                <h3 style="color:#00f3ff;margin:0">🗺️ КАРТА ЗАЛА (КЛИКНИ ПО КАРТЕ, ЧТОБЫ ПОСТАВИТЬ МЕТКУ)</h3>
+                <button class="btn-ban" id="btn-clear-marker" style="font-size:.68rem">✖ СНЯТЬ МЕТКУ</button>
+            </div>
+            <canvas id="hubMapCanvas" width="680" height="170" style="width:100%;height:170px;background:#05060b;border:1.5px solid rgba(0,243,255,.45);border-radius:10px;cursor:crosshair"></canvas>
+            <div id="map-legend" style="font-size:.72rem;color:#cbd5e1;display:flex;gap:10px;flex-wrap:wrap;justify-content:center"></div>
+            <button class="btn-back" id="btn-close-map">Закрыть [M]</button>
+        </div>
+    `;
+    document.querySelector('.canvas-container').appendChild(mapScreen);
+
+    function drawHubMapCanvas() {
+        const mc = document.getElementById('hubMapCanvas'), mctx = mc.getContext('2d');
+        mctx.fillStyle = '#05060b'; mctx.fillRect(0, 0, mc.width, mc.height);
+        mctx.strokeStyle = 'rgba(0,243,255,0.12)';
+        for (let gx = 0; gx < mc.width; gx += 40) { mctx.beginPath(); mctx.moveTo(gx, 0); mctx.lineTo(gx, mc.height); mctx.stroke(); }
+        mctx.fillStyle = '#1e293b'; mctx.fillRect(10, 130, mc.width - 20, 16);
+        const toMapX = wx => 14 + (Math.max(0, Math.min(hubWidth, wx)) / hubWidth) * (mc.width - 28);
+
+        const legEl = document.getElementById('map-legend'); legEl.innerHTML = '';
+        hubWaypoints.forEach(wp => {
+            const mx = toMapX(wp.x);
+            mctx.fillStyle = '#ffd700'; mctx.beginPath(); mctx.arc(mx, 118, 5, 0, Math.PI * 2); mctx.fill();
+            mctx.font = '13px sans-serif'; mctx.textAlign = 'center'; mctx.fillText(wp.icon, mx, 106);
+            const tag = document.createElement('span'); tag.innerHTML = `${wp.icon} <b>${wp.label}</b>`; legEl.appendChild(tag);
+        });
+        for (let id in remotePlayers) {
+            const rx = toMapX(remotePlayers[id].rx);
+            mctx.fillStyle = '#38bdf8'; mctx.beginPath(); mctx.arc(rx, 125, 4, 0, Math.PI * 2); mctx.fill();
+        }
+        if (mapMarker) {
+            const kx = toMapX(mapMarker.x);
+            mctx.strokeStyle = '#ff007f'; mctx.lineWidth = 2; mctx.beginPath(); mctx.moveTo(kx, 20); mctx.lineTo(kx, 145); mctx.stroke();
+            mctx.fillStyle = '#ff007f'; mctx.font = 'bold 11px sans-serif'; mctx.textAlign = 'center'; mctx.fillText(`📍 МЕТКА (${mapMarker.x}px)`, kx, 16);
+        }
+        const px = toMapX(player.x);
+        mctx.fillStyle = '#00ff66'; mctx.beginPath(); mctx.arc(px, 124, 6, 0, Math.PI * 2); mctx.fill();
+        mctx.font = 'bold 10px sans-serif'; mctx.textAlign = 'center'; mctx.fillText('ВЫ', px, 160);
+    }
+
+    document.getElementById('hubMapCanvas').addEventListener('pointerdown', e => {
+        const mc = document.getElementById('hubMapCanvas'), rect = mc.getBoundingClientRect();
+        const clickX = (e.clientX - rect.left) * (mc.width / rect.width);
+        const ratio = Math.max(0, Math.min(1, (clickX - 14) / (mc.width - 28)));
+        mapMarker = {x: Math.round(ratio * hubWidth)};
+        SFX.coin(); drawHubMapCanvas();
+    });
+    document.getElementById('btn-clear-marker').onclick = () => { mapMarker = null; drawHubMapCanvas(); };
+    document.getElementById('btn-close-map').onclick = () => { mapScreen.classList.add('hidden'); gameRunning = true; };
+
+    function toggleHubMap() {
+        if (gameMode !== 'hub') { alert('Карта работает в любом из 4 залов Хаба!'); return; }
+        if (!mapScreen.classList.contains('hidden')) { mapScreen.classList.add('hidden'); gameRunning = true; }
+        else { gameRunning = false; drawHubMapCanvas(); mapScreen.classList.remove('hidden'); }
+    }
+    // 6. ОРУЖЕЙНАЯ ЛАВКА (ЗАЛ 2) И БОЕВАЯ СИСТЕМА
+    const wShopScreen = document.createElement('div');
+    wShopScreen.id = 'weapon-shop-screen'; wShopScreen.className = 'screen hidden'; wShopScreen.style.zIndex = '26';
+    wShopScreen.innerHTML = `
+        <div class="admin-box" style="border-color:#ef4444;max-width:580px">
+            <h3 style="color:#ef4444">⚔️ ОРУЖЕЙНАЯ ЛАВКА (ЗАЛ 2) И ЛИМИТКИ ПАССА</h3>
+            <p style="font-size:.74rem;margin:0">Удар/Выстрел: <b>[G]</b> • В Оружейке продаётся базовое оружие, а редкие лимитки — только в Пассе!</p>
+            <div id="weapon-shop-list" class="admin-list" style="max-height:230px;gap:6px"></div>
+            <button class="btn-back" id="btn-close-wshop">Закрыть</button>
+        </div>
+    `;
+    document.querySelector('.canvas-container').appendChild(wShopScreen);
+    document.getElementById('btn-close-wshop').onclick = () => { wShopScreen.classList.add('hidden'); gameRunning = true; };
+
+    function openWeaponShop() {
+        ensureExtraSave(); gameRunning = false;
+        const list = document.getElementById('weapon-shop-list'); list.innerHTML = '';
+        SHOP_WEAPONS.forEach(w => {
+            const owned = saveData.ownedWeapons.includes(w.id), eq = saveData.equippedWeapon === w.id;
+            const row = document.createElement('div'); row.className = 'admin-row';
+            row.style.borderColor = eq ? '#00ff66' : 'rgba(239,68,68,.35)';
+            row.innerHTML = `<div><strong style="color:${w.color}">${w.name}</strong> <span style="color:#94a3b8;font-size:.7rem">(Урон: ${w.dmg})</span></div>`;
+            const btn = document.createElement('button');
+            if (eq) { btn.className = 'btn-unban'; btn.textContent = '✔ В РУКАХ'; btn.disabled = true; }
+            else if (owned) { btn.className = 'btn-spec'; btn.textContent = 'ВЗЯТЬ'; btn.onclick = () => { saveData.equippedWeapon = w.id; saveProgress(); openWeaponShop(); }; }
+            else {
+                btn.className = 'btn-gift'; btn.textContent = `КУПИТЬ ${w.price} 🪙`;
+                btn.onclick = () => {
+                    if (saveData.coins < w.price) { alert('Не хватает монет!'); SFX.die(); return; }
+                    saveData.coins -= w.price; saveData.ownedWeapons.push(w.id); saveData.equippedWeapon = w.id; saveProgress(); SFX.win(); openWeaponShop();
+                };
+            }
+            row.appendChild(btn); list.appendChild(row);
+        });
+        LIMITED_WEAPONS.forEach(w => {
+            const owned = saveData.ownedWeapons.includes(w.id), eq = saveData.equippedWeapon === w.id;
+            const row = document.createElement('div'); row.className = 'admin-row';
+            row.style.borderColor = eq ? '#00ff66' : 'rgba(255,215,0,.45)'; row.style.background = 'rgba(255,215,0,.06)';
+            row.innerHTML = `<div><strong style="color:#ffd700">${w.name}</strong> <span style="color:#cbd5e1;font-size:.68rem">(Урон: ${w.dmg} • ${w.source})</span></div>`;
+            const btn = document.createElement('button');
+            if (eq) { btn.className = 'btn-unban'; btn.textContent = '✔ В РУКАХ'; btn.disabled = true; }
+            else if (owned) { btn.className = 'btn-spec'; btn.textContent = 'ВЗЯТЬ ЛИМИТКУ'; btn.onclick = () => { saveData.equippedWeapon = w.id; saveProgress(); openWeaponShop(); }; }
+            else { btn.className = 'btn-cheat off'; btn.textContent = '🔒 ТОЛЬКО В ПАССЕ'; btn.disabled = true; }
+            row.appendChild(btn); list.appendChild(row);
+        });
+        wShopScreen.classList.remove('hidden');
+    }
+
+    function sendPvpHit(targetNick, dmg, weaponName) {
+        if (!targetNick) return;
+        fetch(`${DB_URL}/gifts/${toSafeKey(targetNick)}.json`, {
+            method: 'POST', body: JSON.stringify({ type: 'pvpHit', dmg, from: saveData.nickname, weapon: weaponName, ts: Date.now() })
+        }).catch(() => {});
+    }
+
+    function performHubAttack() {
+        if (gameMode !== 'hub' || !gameRunning || spectateTargetId || attackCooldown > 0) return;
+        if (isGreenZoneNow()) {
+            chatBubbles[saveData.nickname] = {text: '🛡️ Здесь Зелёная Зона! ДМ запрещён.', until: Date.now() + 2000};
+            SFX.die(); return;
+        }
+        const w = getCurWeapon();
+        attackCooldown = w.cd; meleeSlashTimer = 10;
+        if (w.type === 'melee') {
+            SFX.slide();
+            const hitX = player.facing === 1 ? player.x + player.w : player.x - w.range;
+            spawnParticles(hitX + (player.facing === 1 ? 15 : w.range - 15), player.y + 20, w.color, 10);
+            for (let id in remotePlayers) {
+                const rp = remotePlayers[id];
+                if (rp.rx + 28 >= hitX && rp.rx <= hitX + w.range && Math.abs(rp.ry - player.y) < 55) {
+                    spawnParticles(rp.rx + 14, rp.ry + 20, '#ef4444', 20); SFX.die();
+                    sendPvpHit(rp.name, w.dmg, w.name);
+                    const estHp = (remoteHpMap[rp.name] !== undefined ? remoteHpMap[rp.name] : 100) - w.dmg;
+                    remoteHpMap[rp.name] = estHp <= 0 ? 100 : estHp;
+                    if (estHp <= 0) { saveData.coins += 50; saveProgress(); SFX.win(); chatBubbles[saveData.nickname] = {text: '⚔️ Победа в дуэли (+50 🪙)!', until: Date.now() + 3500}; }
+                    break;
+                }
+            }
+        } else {
+            SFX.jet();
+            pvpBullets.push({x: player.x + (player.facing === 1 ? player.w + 4 : -12), y: player.y + 18, vx: player.facing * 13.5, dmg: w.dmg, color: w.color, life: Math.floor(w.range / 13.5)});
+        }
+    }
+
+    // 7. 60-УРОВНЕВЫЙ BATTLE PASS (FREE PASS + NEON PASS ЗА 15 000 МОНЕТ)
+    const bp60Tiers = [];
+    for (let lvl = 1; lvl <= 60; lvl++) {
+        const xpReq = lvl * 50;
+        let freeRw = {type: 'coins', val: 150 + lvl * 5, label: `🪙 ${150 + lvl * 5}`};
+        if (lvl === 30) freeRw = {type: 'weapon', id: 'lim_candy', label: '🍭 [ЛИМИТ] Леденец-Молот'};
+        if (lvl === 60) freeRw = {type: 'weapon_and_coins', id: 'lim_scythe', val: 2500, label: '❄️ [ЛИМИТ] Морозная Коса + 2 500 🪙'};
+
+        let premRw = {type: 'coins', val: 400 + lvl * 8, label: `🪙 ${400 + lvl * 8}`};
+        if (lvl === 20) premRw = {type: 'weapon', id: 'lim_katana', label: '⚔️ [ЛИМИТ] Клинок Зимы'};
+        if (lvl === 40) premRw = {type: 'weapon', id: 'lim_quantum', label: '🔮 [ЛИМИТ] Квантовый Луч'};
+        if (lvl === 60) premRw = {type: 'weapon_and_coins', id: 'lim_nygun', val: 5000, label: '🎄 [ЛИМИТ] Пушка Санты + 5 000 🪙'};
+        bp60Tiers.push({lvl, xp: xpReq, free: freeRw, prem: premRw});
+    }
+
+    const prevQp60 = addQuestProgress;
+    addQuestProgress = function(type, amount = 1) {
+        prevQp60(type, amount);
+        if (!isLoggedIn || isBanned) return;
+        ensureExtraSave();
+        const mult = type === 'levels' ? 45 : (type === 'jobs' ? 40 : (type === 'bosses' ? 80 : 2));
+        saveData.battlePass60.xp = Math.min(3000, (saveData.battlePass60.xp || 0) + amount * mult);
+    };
+
+    const bpScreen60 = document.createElement('div');
+    bpScreen60.id = 'bp-screen'; bpScreen60.className = 'screen hidden'; bpScreen60.style.zIndex = '26';
+    bpScreen60.innerHTML = `
+        <div class="admin-box" style="border-color:#38bdf8;max-width:700px">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
+                <h3 style="color:#38bdf8;margin:0">❄️ FREE PASS & NEON PASS (60 УРОВНЕЙ)</h3>
+                <div id="bp60-xp-label" style="font-size:.78rem;font-weight:800;color:#ffd700">Уровень: 0 / 60 (0 / 3000 XP)</div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.3);border-radius:8px;padding:6px 10px;gap:8px;flex-wrap:wrap">
+                <div style="font-size:.71rem;color:#e2e8f0;text-align:left">
+                    <div>🆓 <b>Free Pass:</b> ~18 000 🪙 + лимитки 🍭 Леденец и ❄️ Морозная Коса</div>
+                    <div>💎 <b>Neon Pass (15 000 🪙):</b> окупается с плюсом (<b style="color:#00ff66">~34 500 🪙</b>) + ⚔️ Клинок, 🔮 Луч и 🎄 Пушка Санты!</div>
+                </div>
+                <button id="btn-buy-neon-pass" class="btn-gift" style="padding:6px 12px;font-size:.75rem">💎 КУПИТЬ NEON PASS (15 000 🪙)</button>
+            </div>
+            <div id="bp60-tiers-list" class="admin-list" style="max-height:225px;gap:5px"></div>
+            <button class="btn-back" id="btn-close-bp60">Закрыть</button>
+        </div>
+    `;
+    document.querySelector('.canvas-container').appendChild(bpScreen60);
+
+    function giveBp60Reward(rw) {
+        ensureExtraSave();
+        if (rw.type === 'coins') saveData.coins += rw.val;
+        else if (rw.type === 'weapon') { if (!saveData.ownedWeapons.includes(rw.id)) saveData.ownedWeapons.push(rw.id); saveData.equippedWeapon = rw.id; }
+        else if (rw.type === 'weapon_and_coins') { saveData.coins += rw.val; if (!saveData.ownedWeapons.includes(rw.id)) saveData.ownedWeapons.push(rw.id); saveData.equippedWeapon = rw.id; }
+        saveProgress(); SFX.win();
+    }
+
+    function renderBp60() {
+        ensureExtraSave();
+        const bp = saveData.battlePass60, curLvl = Math.floor((bp.xp || 0) / 50);
+        document.getElementById('bp60-xp-label').textContent = `Уровень: ${curLvl} / 60 (${bp.xp || 0} / 3000 XP)`;
+        const buyBtn = document.getElementById('btn-buy-neon-pass');
+        if (bp.premium) { buyBtn.textContent = '✔ NEON PASS АКТИВЕН'; buyBtn.style.background = '#00ff66'; buyBtn.disabled = true; }
+        else { buyBtn.textContent = '💎 КУПИТЬ NEON PASS (15 000 🪙)'; buyBtn.style.background = '#ffd700'; buyBtn.disabled = false; }
+
+        const list = document.getElementById('bp60-tiers-list'); list.innerHTML = '';
+        bp60Tiers.forEach(t => {
+            const unlocked = (bp.xp || 0) >= t.xp, fCl = Boolean(bp.claimedFree[t.lvl]), pCl = Boolean(bp.claimedPrem[t.lvl]);
+            const row = document.createElement('div'); row.className = 'admin-row';
+            row.style.borderColor = unlocked ? 'rgba(56,189,248,.45)' : 'rgba(255,255,255,.08)';
+            row.innerHTML = `<div style="min-width:95px"><strong>УР. ${t.lvl}</strong> <span style="color:#94a3b8;font-size:.65rem">(${t.xp} XP)</span></div>`;
+
+            const fBtn = document.createElement('button'); fBtn.style.cssText = 'min-width:175px';
+            if (fCl) { fBtn.className = 'btn-unban'; fBtn.textContent = `✔ FREE: ${t.free.label}`; fBtn.disabled = true; fBtn.style.opacity = '0.7'; }
+            else if (unlocked) { fBtn.className = 'btn-spec'; fBtn.textContent = `ЗАБРАТЬ: ${t.free.label}`; fBtn.onclick = () => { bp.claimedFree[t.lvl] = true; giveBp60Reward(t.free); renderBp60(); }; }
+            else { fBtn.className = 'btn-cheat off'; fBtn.textContent = `🔒 FREE: ${t.free.label}`; fBtn.disabled = true; }
+
+            const pBtn = document.createElement('button'); pBtn.style.cssText = 'min-width:210px';
+            if (pCl) { pBtn.className = 'btn-unban'; pBtn.textContent = `✔ NEON: ${t.prem.label}`; pBtn.disabled = true; pBtn.style.opacity = '0.7'; }
+            else if (unlocked && bp.premium) { pBtn.className = 'btn-gift'; pBtn.textContent = `ЗАБРАТЬ: ${t.prem.label}`; pBtn.onclick = () => { bp.claimedPrem[t.lvl] = true; giveBp60Reward(t.prem); renderBp60(); }; }
+            else { pBtn.className = 'btn-cheat off'; pBtn.textContent = `${bp.premium ? '🔒' : '💎'} NEON: ${t.prem.label}`; pBtn.disabled = true; }
+
+            row.append(fBtn, pBtn); list.appendChild(row);
+        });
+    }
+
+    document.getElementById('btn-buy-neon-pass').onclick = () => {
+        ensureExtraSave();
+        if (saveData.battlePass60.premium) return;
+        if (saveData.coins < 15000) { alert('Недостаточно монет! Нужно 15 000 🪙'); SFX.die(); return; }
+        saveData.coins -= 15000; saveData.battlePass60.premium = true; saveProgress(); SFX.win(); renderBp60();
+    };
+    document.getElementById('btn-close-bp60').onclick = () => bpScreen60.classList.add('hidden');
+
+    // 8. ВЗАИМОДЕЙСТВИЕ [E]: СНЕГОУБОРЩИК (+130), ЁЛКА (+300), ОРУЖЕЙКА (ЗАЛ 2), ВАГОНЕТКИ (ЗАЛ 3)
+    const prevInteractAll = interactHub;
+    interactHub = function() {
+        if (gameMode === 'hub' && gameRunning && !spectateTargetId) {
+            if (hubRoom === 1) {
+                if (snowplow.driven) {
+                    if (snowplow.load >= snowplow.maxLoad && Math.abs((snowplow.x + snowplow.w / 2) - (snowDropZone.x + snowDropZone.w / 2)) < 95) {
+                        saveData.coins += 130; addQuestProgress('jobs', 1); saveProgress(); SFX.win();
+                        spawnParticles(snowDropZone.x + 48, snowDropZone.y + 20, '#ffd700', 50); resetSnowJob(); return;
+                    }
+                    snowplow.driven = false; snowplow.vx = 0; player.y = snowplow.y - player.h - 4; SFX.jump(); return;
+                }
+                if (Math.abs((player.x + player.w / 2) - (snowplow.x + snowplow.w / 2)) < 75 && Math.abs(player.y - snowplow.y) < 60) {
+                    snowplow.driven = true; if (snowPiles.every(p => p.cleared) && snowplow.load === 0) resetSnowJob();
+                    SFX.boost(); return;
+                }
+                if (Math.abs((player.x + player.w / 2) - (nyTree.x + nyTree.w / 2)) < 85 && player.y > 220) {
+                    const todayKey = getDayKey();
+                    if (saveData.nyGiftDay !== todayKey) { saveData.nyGiftDay = todayKey; saveData.coins += 300; saveProgress(); SFX.win(); spawnParticles(nyTree.x + 45, nyTree.y + 120, '#ffd700', 45); }
+                    else SFX.coin();
+                    return;
+                }
+            } else if (hubRoom === 2) {
+                if (Math.abs((player.x + player.w / 2) - (weaponShopBox.x + weaponShopBox.w / 2)) < 80 && player.y > 240) {
+                    openWeaponShop(); return;
+                }
+            } else if (hubRoom === 3) {
+                if (activeCart) { player.y = activeCart.y - player.h - 6; player.vy = -8; activeCart = null; SFX.jump(); return; }
+                for (let mc of minecarts) {
+                    if (Math.abs((player.x + player.w / 2) - (mc.x + mc.w / 2)) < 68 && Math.abs((player.y + player.h) - (mc.y + mc.h)) < 60) {
+                        activeCart = mc; SFX.boost(); return;
+                    }
+                }
+            }
+        }
+        prevInteractAll();
+    };
+
+    window.addEventListener('keydown', e => {
+        const a = document.activeElement;
+        if (a && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName)) return;
+        if (e.code === 'KeyM') { e.preventDefault(); toggleHubMap(); }
+        if (e.code === 'KeyG') { e.preventDefault(); performHubAttack(); }
+    });
+
+    // 9. КНОПКА ЗЗ В ПАНЕЛИ ГА + ДЕМОРГАН + АНТИ-АФК + /time
+    const clearBtn = document.getElementById('btn-clear-cheats');
+    if (clearBtn && !document.getElementById('btn-toggle-gz')) {
+        const gzBtn = document.createElement('button');
+        gzBtn.id = 'btn-toggle-gz'; gzBtn.className = 'btn-unban'; gzBtn.textContent = '🛡️ ЗЗ В ХАБЕ: ВКЛ'; gzBtn.style.marginLeft = '4px';
+        clearBtn.parentNode.appendChild(gzBtn);
+        gzBtn.onclick = () => {
+            if (adminRole !== 'main') return;
+            serverGzEnabled = !serverGzEnabled;
+            gzBtn.textContent = serverGzEnabled ? '🛡️ ЗЗ В ХАБЕ: ВКЛ' : '⚔️ ЗЗ В ХАБЕ: ВЫКЛ (PVP ВЕЗДЕ)';
+            gzBtn.className = serverGzEnabled ? 'btn-unban' : 'btn-ban';
+            SFX.coin();
+            fetch(`${DB_URL}/serverSettings/gzEnabled.json`, { method: 'PUT', body: JSON.stringify(serverGzEnabled) }).catch(() => {});
+        };
+    }
+
+    function formatJailTime(s) {
+        const t = Math.max(0, Math.floor(s)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60;
+        const p = n => (n < 10 ? '0' + n : String(n));
+        return `${p(h)}ч ${p(m)}м ${p(sec)}с`;
+    }
+    function isJailed() { return isLoggedIn && saveData && (Number(saveData.jailSec) || 0) > 0; }
+
+    window.startJailRoom = function() {
+        if (!isLoggedIn || isBanned) return;
+        stopSpectate(false); initAudio(); gameMode = 'jail'; levelTheme = '#ef4444';
+        boss = null; goal = null; monsterBot = null; movingPlats = []; fallingPlats = []; hazards = []; coins = []; bouncePads = []; boostPads = []; portals = []; magnets = []; jetpacks = [];
+        hubPanels = []; hubPortals = []; hubRoomPortals = []; hubCrystals = []; hubMiningNodes = []; hubChest = null;
+        platforms = [{x: 0, y: 400, w: 1200, h: 400}, {x: 0, y: -200, w: 24, h: 620}, {x: 1176, y: -200, w: 24, h: 620}, {x: 120, y: 310, w: 180, h: 16}, {x: 900, y: 310, w: 180, h: 16}];
+        resetPlayer(600, 320); hideAll(); chatOverlay.classList.remove('hidden');
+        modeHud.innerHTML = `🔒 ДЕМОРГАН: <span id="jail-hud-time">${formatJailTime(saveData.jailSec)}</span>`;
+        gameRunning = true; lastActivityTs = Date.now(); syncOnlineLoop();
+    };
+
+    const guard = fn => function(...a) { if (isJailed() && !spectateTargetId) { startJailRoom(); return; } return fn.apply(this, a); };
+    startLevel = guard(startLevel); startBossFight = guard(startBossFight); startEndless = guard(startEndless); openLevels = guard(openLevels); openShop = guard(openShop);
+    if (typeof startEventLava === 'function') startEventLava = guard(startEventLava);
+    if (typeof startEventMonster === 'function') startEventMonster = guard(startEventMonster);
+
+    let lastActivityTs = Date.now();
+    ['keydown', 'pointerdown', 'touchstart'].forEach(ev => window.addEventListener(ev, () => { lastActivityTs = Date.now(); }, {passive: true}));
+
+    setInterval(() => {
+        if (!isLoggedIn || isBanned || !isJailed()) return;
+        if (gameMode === 'jail' && gameRunning && !spectateTargetId) {
+            if (Date.now() - lastActivityTs > 45000) {
+                saveProgress(); gameRunning = false; chatOverlay.classList.add('hidden'); openMenu();
+                alert('💤 Кик на главный экран за АФК в Деморгане! В меню время не идёт.'); return;
+            }
+            saveData.jailSec = Math.max(0, (Number(saveData.jailSec) || 0) - 1);
+            const el = document.getElementById('jail-hud-time'); if (el) el.textContent = formatJailTime(saveData.jailSec);
+            if (saveData.jailSec % 5 === 0) saveProgress();
+            if (saveData.jailSec <= 0) { saveData.jailSec = 0; saveData.jailReason = ''; saveProgress(); SFX.win(); alert('🔓 Срок окончен!'); startHub(1, false, false); }
+        } else if (gameMode !== 'jail' && gameMode !== 'menu' && !spectateTargetId) {
+            startJailRoom();
+        }
+    }, 1000);
+
+    const chatInp = document.getElementById('chat-input'), chatSend = document.getElementById('chat-send-btn');
+    function checkTimeCmd(e) {
+        if (chatInp && chatInp.value.trim().toLowerCase() === '/time') {
+            if (e) { e.preventDefault(); e.stopImmediatePropagation(); }
+            chatInp.value = ''; chatInp.blur();
+            const txt = isJailed() ? `⏳ Осталось в ДМГ: ${formatJailTime(saveData.jailSec)} (${saveData.jailReason || 'ДМ просто так'})` : `🕒 Вы на свободе! Время: ${new Date().toLocaleTimeString('ru-RU')}`;
+            chatBubbles[saveData.nickname] = {text: txt, until: Date.now() + 5000};
+            const d = document.createElement('div'); d.className = 'chat-msg'; d.innerHTML = `<span class="cid">[СИСТЕМА]</span> <span style="color:#ffd700;font-weight:800">${txt}</span>`;
+            chatMessagesEl.appendChild(d); chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight; SFX.coin();
+        }
+    }
+    if (chatSend) chatSend.addEventListener('click', checkTimeCmd, true);
+    if (chatInp) chatInp.addEventListener('keydown', e => { if (e.key === 'Enter') checkTimeCmd(e); }, true);
+
+    const specBar = document.getElementById('spec-admin-tools');
+    if (specBar && !document.getElementById('btn-spec-jail')) {
+        const jailModal = document.createElement('div'); jailModal.id = 'jail-modal'; jailModal.className = 'screen hidden'; jailModal.style.zIndex = '45';
+        jailModal.innerHTML = `
+            <div class="auth-card" style="border-color:#ef4444;max-width:390px">
+                <h3 style="color:#ef4444;text-transform:uppercase">🔒 ПОСАДИТЬ В ДЕМОРГАН</h3>
+                <div id="jail-modal-target" style="font-size:.8rem;color:#ffd700;font-weight:800">Игрок: -</div>
+                <div style="display:flex;gap:6px;justify-content:center;align-items:center">
+                    <div style="flex:1"><div style="font-size:.66rem;color:#94a3b8">ЧАСЫ</div><input type="number" id="jail-h" class="nick-input" style="width:100%;text-align:center" value="0" min="0" max="99"></div>
+                    <div style="flex:1"><div style="font-size:.66rem;color:#94a3b8">МИНУТЫ</div><input type="number" id="jail-m" class="nick-input" style="width:100%;text-align:center" value="15" min="0" max="59"></div>
+                    <div style="flex:1"><div style="font-size:.66rem;color:#94a3b8">СЕКУНДЫ</div><input type="number" id="jail-s" class="nick-input" style="width:100%;text-align:center" value="0" min="0" max="59"></div>
+                </div>
+                <input type="text" id="jail-reason-inp" class="nick-input" value="ДМ просто так" placeholder="Причина...">
+                <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap">
+                    <button class="btn-ban" id="btn-confirm-jail">🔒 ПОСАДИТЬ</button>
+                    <button class="btn-unban" id="btn-release-jail">🔓 ВЫПУСТИТЬ</button>
+                    <button class="btn-back" id="btn-cancel-jail">Отмена</button>
+                </div>
+            </div>
+        `;
+        document.querySelector('.canvas-container').appendChild(jailModal);
+        const jBtn = document.createElement('button'); jBtn.id = 'btn-spec-jail'; jBtn.className = 'btn-top red'; jBtn.textContent = '🔒 В ДМГ'; jBtn.style.fontWeight = '900';
+        specBar.appendChild(jBtn);
+        const getT = () => ((spectateTargetId && remotePlayers[spectateTargetId] ? remotePlayers[spectateTargetId].name : '') || spectateTargetNick || '').trim();
+        jBtn.onclick = () => { const t = getT(); if (!t) return; document.getElementById('jail-modal-target').textContent = `Игрок: ${t}`; jailModal.classList.remove('hidden'); };
+        document.getElementById('btn-cancel-jail').onclick = () => jailModal.classList.add('hidden');
+        const sendJ = async (sec, reason) => { const t = getT(); if (!t) return; await fetch(`${DB_URL}/gifts/${toSafeKey(t)}.json`, { method: 'POST', body: JSON.stringify({ type: 'jailCmd', sec, reason, ts: Date.now() }) }); SFX.win(); jailModal.classList.add('hidden'); };
+        document.getElementById('btn-confirm-jail').onclick = () => {
+            const total = (parseInt(document.getElementById('jail-h').value, 10) || 0) * 3600 + (parseInt(document.getElementById('jail-m').value, 10) || 0) * 60 + (parseInt(document.getElementById('jail-s').value, 10) || 0);
+            if (total <= 0) return;
+            sendJ(total, document.getElementById('jail-reason-inp').value.trim() || 'ДМ просто так');
+        };
+        document.getElementById('btn-release-jail').onclick = () => sendJ(0, '');
+    }
+
+    setInterval(async () => {
+        if (!isLoggedIn || isBanned || !saveData.nickname) return;
+        try {
+            const sKey = toSafeKey(saveData.nickname), gifts = await fetch(`${DB_URL}/gifts/${sKey}.json`).then(r => r.json());
+            if (!gifts) return;
+            for (const k in gifts) {
+                const g = gifts[k]; if (!g) continue;
+                if (g.type === 'pvpHit') {
+                    await fetch(`${DB_URL}/gifts/${sKey}/${k}.json`, { method: 'DELETE' });
+                    if (gameMode === 'hub' && !isGreenZoneNow() && !spectateTargetId) {
+                        playerHp -= (Number(g.dmg) || 15); SFX.die(); spawnParticles(player.x + 14, player.y + 20, '#ef4444', 18);
+                        if (playerHp <= 0) { playerHp = 100; player.x = 180; player.y = 320; chatBubbles[saveData.nickname] = {text: `💀 Повержен игроком ${g.from}`, until: Date.now() + 3500}; }
+                    }
+                } else if (g.type === 'jailCmd') {
+                    await fetch(`${DB_URL}/gifts/${sKey}/${k}.json`, { method: 'DELETE' });
+                    saveData.jailSec = Math.max(0, Number(g.sec) || 0); saveData.jailReason = g.reason || 'ДМ просто так'; saveProgress();
+                    if (saveData.jailSec > 0) { SFX.die(); startJailRoom(); }
+                    else if (gameMode === 'jail') { SFX.win(); alert('🔓 Вас выпустили из Деморгана!'); startHub(1, false, false); }
+                }
+            }
+        } catch (e) {}
+    }, 350);
+
+    // 10. ОБЩИЙ UPDATE И DRAW ДЛЯ ВСЕХ НОВЫХ МЕХАНИК
+    const prevUpdFinal = update;
+    update = function(now) {
+        prevUpdFinal(now);
+        if (attackCooldown > 0) attackCooldown--;
+        if (meleeSlashTimer > 0) meleeSlashTimer--;
+
+        const atkBtn = document.getElementById('hud-atk-btn');
+        if (atkBtn) {
+            if (gameMode === 'hub' && !isGreenZoneNow() && !spectateTargetId) atkBtn.classList.remove('hidden');
+            else atkBtn.classList.add('hidden');
+        }
+        if (isGreenZoneNow()) { pvpBullets.length = 0; meleeSlashTimer = 0; }
+
+        if (!gameRunning || gameMode !== 'hub' || spectateTargetId) return;
+
+        if (mapMarker && Math.abs(player.x - mapMarker.x) < 90) { mapMarker = null; SFX.coin(); }
+
+        if (hubRoom === 1 && snowplow.driven) {
+            player.y = 354; player.vy = 0; player.grounded = true;
+            const maxSpd = snowplow.load >= snowplow.maxLoad ? 6.2 : 8.5;
+            if (keys.left) { snowplow.vx = Math.max(-maxSpd, snowplow.vx - 0.65); player.facing = -1; }
+            else if (keys.right) { snowplow.vx = Math.min(maxSpd, snowplow.vx + 0.65); player.facing = 1; }
+            else snowplow.vx *= 0.90;
+            snowplow.x = Math.max(40, Math.min(15350, snowplow.x + snowplow.vx));
+            player.x = snowplow.x + 27;
+            if (snowplow.load < snowplow.maxLoad) {
+                for (let sp of snowPiles) {
+                    if (!sp.cleared && Math.abs((snowplow.x + snowplow.w / 2) - (sp.x + sp.w / 2)) < 62) {
+                        sp.cleared = true; snowplow.load++; SFX.coin(); spawnParticles(sp.x + 29, sp.y + 10, '#e0f2fe', 26);
+                    }
+                }
+            }
+        }
+
+        if (hubRoom === 3) {
+            for (let mc of minecarts) {
+                if (activeCart === mc) {
+                    if (keys.left) { mc.vx = Math.max(-14, mc.vx - 0.9); player.facing = -1; }
+                    else if (keys.right) { mc.vx = Math.min(14, mc.vx + 0.9); player.facing = 1; }
+                    else mc.vx *= 0.96;
+                    mc.x = Math.max(mc.minX, Math.min(mc.maxX, mc.x + mc.vx));
+                    if (mc.x <= mc.minX || mc.x >= mc.maxX) mc.vx = 0;
+                    player.x = mc.x + (mc.w - player.w) / 2; player.y = mc.y - player.h + 14; player.vy = 0; player.grounded = true; player.jumpsLeft = 2;
+                } else { mc.vx *= 0.92; mc.x = Math.max(mc.minX, Math.min(mc.maxX, mc.x + mc.vx)); }
+            }
+            const tCamY = player.y - canvas.height * 0.52;
+            cameraY += (tCamY - cameraY) * 0.22;
+            if (cameraY < -360) cameraY = -360; if (cameraY > 1180) cameraY = 1180;
+        }
+
+        for (let i = pvpBullets.length - 1; i >= 0; i--) {
+            const b = pvpBullets[i]; b.x += b.vx; b.life--;
+            let hit = b.life <= 0;
+            for (let id in remotePlayers) {
+                const rp = remotePlayers[id];
+                if (b.x >= rp.rx && b.x <= rp.rx + 28 && b.y >= rp.ry && b.y <= rp.ry + 46) {
+                    spawnParticles(b.x, b.y, b.color, 18); SFX.die(); sendPvpHit(rp.name, b.dmg, 'Оружие');
+                    const estHp = (remoteHpMap[rp.name] !== undefined ? remoteHpMap[rp.name] : 100) - b.dmg;
+                    remoteHpMap[rp.name] = estHp <= 0 ? 100 : estHp;
+                    if (estHp <= 0) { saveData.coins += 50; saveProgress(); SFX.win(); }
+                    hit = true; break;
+                }
+            }
+            if (hit) pvpBullets.splice(i, 1);
+        }
+    };
+
+    const prevDrawFinal = draw;
+    draw = function(now) {
+        prevDrawFinal(now);
+        ctx.save();
+        ctx.translate(-cameraX, -cameraY);
+
+        if (gameMode === 'hub') {
+            for (let pl of platforms) {
+                if (pl.w > 40 && pl.y > -400) {
+                    ctx.fillStyle = '#f8fafc'; ctx.fillRect(pl.x, pl.y - 3, pl.w, 6);
+                }
+            }
+            if (hubRoom === 1) {
+                const dz = snowDropZone, isFull = snowplow.load >= snowplow.maxLoad;
+                ctx.strokeStyle = isFull ? '#ffd700' : '#38bdf8'; ctx.lineWidth = 2.5; ctx.strokeRect(dz.x, dz.y, dz.w, dz.h);
+                ctx.textAlign = 'center'; ctx.fillStyle = isFull ? '#ffd700' : '#7dd3fc'; ctx.font = 'bold 11px sans-serif';
+                ctx.fillText(isFull ? '🔥 ВЫГРУЗИТЬ СНЕГ [E] (+130 🪙)' : '❄️ СНЕГОПЛАВИЛЬНЯ', dz.x + dz.w / 2, dz.y - 10);
+
+                for (let sp of snowPiles) {
+                    if (sp.cleared) continue;
+                    ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
+                    ctx.beginPath(); ctx.arc(sp.x + 29, sp.y + 28, 28, Math.PI, 0); ctx.fill(); ctx.stroke();
+                    ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 10px sans-serif'; ctx.fillText('❄️ СУГРОБ', sp.x + 29, sp.y - 6);
+                }
+
+                const sx = snowplow.x, sy = snowplow.y;
+                ctx.fillStyle = '#f59e0b'; ctx.fillRect(sx + 14, sy + 10, 54, 24);
+                ctx.fillStyle = '#0ea5e9'; ctx.fillRect(sx + 26, sy, 28, 12);
+                const dir = snowplow.driven ? player.facing : 1, bladeX = dir === 1 ? sx + 68 : sx - 4;
+                ctx.fillStyle = '#00f3ff'; ctx.fillRect(bladeX, sy + 12, 18, 26);
+                if (snowplow.load > 0) {
+                    const sh = Math.round((snowplow.load / snowplow.maxLoad) * 24);
+                    ctx.fillStyle = '#fff'; ctx.fillRect(dir === 1 ? bladeX + 12 : bladeX - 8, sy + 38 - sh, 12, sh);
+                }
+                ctx.fillStyle = isFull ? '#00ff66' : '#fde047'; ctx.font = 'bold 11px sans-serif';
+                ctx.fillText(snowplow.driven ? (isFull ? '✅ ПОЛОН (6/6)! ВЕЗИ В СНЕГОПЛАВИЛЬНЮ → [E]' : `🚜 СНЕГ: ${snowplow.load}/6 • [E] Выйти`) : '🚜 СНЕГОУБОРЩИК (+130 🪙) • [E] Сесть', sx + 41, sy - 10);
+            } else if (hubRoom === 2) {
+                const wx = weaponShopBox.x, wy = weaponShopBox.y;
+                ctx.fillStyle = '#18181b'; ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.5;
+                ctx.fillRect(wx, wy, weaponShopBox.w, weaponShopBox.h); ctx.strokeRect(wx, wy, weaponShopBox.w, weaponShopBox.h);
+                ctx.textAlign = 'center'; ctx.fillStyle = '#fca5a5'; ctx.font = 'bold 11px sans-serif';
+                ctx.fillText('⚔️ ОРУЖЕЙКА [E]', wx + weaponShopBox.w / 2, wy - 10);
+                if (!spectateTargetId) {
+                    ctx.fillStyle = '#1e293b'; ctx.fillRect(player.x - 6, player.y - 26, 40, 5);
+                    ctx.fillStyle = playerHp > 35 ? '#00ff66' : '#ef4444'; ctx.fillRect(player.x - 6, player.y - 26, 40 * Math.max(0, playerHp / 100), 5);
+                }
+            } else if (hubRoom === 3) {
+                ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3;
+                [{x1:1280,x2:14720,y:780},{x1:1830,x2:14170,y:1120},{x1:2430,x2:13570,y:1460}].forEach(r => {
+                    ctx.beginPath(); ctx.moveTo(r.x1, r.y - 2); ctx.lineTo(r.x2, r.y - 2); ctx.stroke();
+                });
+                for (let mc of minecarts) {
+                    ctx.fillStyle = activeCart === mc ? '#581c87' : '#1e1b4b'; ctx.strokeStyle = '#e879f9'; ctx.lineWidth = 2.5;
+                    ctx.fillRect(mc.x + 6, mc.y, mc.w - 12, mc.h - 6); ctx.strokeRect(mc.x + 6, mc.y, mc.w - 12, mc.h - 6);
+                    ctx.textAlign = 'center'; ctx.fillStyle = '#f0abfc'; ctx.font = 'bold 11px sans-serif';
+                    ctx.fillText(activeCart === mc ? '🛒 ВАГОНЕТКА ([E] Выйти)' : '🛒 ВАГОНЕТКА [E]', mc.x + mc.w / 2, mc.y - 10);
+                }
+            }
+            if (mapMarker) {
+                ctx.fillStyle = 'rgba(255,0,127,0.28)'; ctx.fillRect(mapMarker.x - 6, -300, 12, 1800);
+                ctx.textAlign = 'center'; ctx.fillStyle = '#ff007f'; ctx.font = 'bold 12px sans-serif';
+                ctx.fillText(`📍 МЕТКА (${Math.abs(Math.round(mapMarker.x - player.x))} px)`, mapMarker.x, 120);
+            }
+            for (let b of pvpBullets) { ctx.fillStyle = b.color; ctx.beginPath(); ctx.arc(b.x, b.y, 5, 0, Math.PI * 2); ctx.fill(); }
+        } else if (gameMode === 'jail') {
+            ctx.strokeStyle = 'rgba(239,68,68,0.4)'; ctx.lineWidth = 4;
+            for (let bx = 80; bx <= 1120; bx += 55) { ctx.beginPath(); ctx.moveTo(bx, -50); ctx.lineTo(bx, 400); ctx.stroke(); }
+            ctx.textAlign = 'center'; ctx.fillStyle = '#ef4444'; ctx.font = 'bold 20px sans-serif';
+            ctx.fillText('🔒 ДЕМОРГАН (ТЮРЬМА СЕРВЕРА)', 600, 75);
+            ctx.fillStyle = '#ffd700'; ctx.font = 'bold 15px sans-serif';
+            ctx.fillText(`⏳ ОСТАЛОСЬ СИДЕТЬ: ${formatJailTime(saveData.jailSec || 0)}`, 600, 105);
+        }
+        ctx.restore();
+    };
+})();
 </script>
 </body>
 </html>
