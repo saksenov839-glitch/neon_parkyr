@@ -4779,6 +4779,57 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         }, 200);
     }
 })();
+// === ГАРАНТИРОВАННЫЕ МОБИЛЬНЫЕ КНОПКИ СТРЕЛЬБЫ (В ЛЕВОМ ВЕРХНЕМ УГЛУ И НАД [E]) ===
+(function forceMobileShootButtons() {
+    ['m-atk-r', 'm-atk-tl'].forEach(id => { const el = document.getElementById(id); if (el) el.remove(); });
+
+    const shootAction = e => {
+        if (e) e.preventDefault();
+        const hudAtk = document.getElementById('hud-atk-btn');
+        if (hudAtk && typeof hudAtk.onclick === 'function') hudAtk.onclick();
+        else window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG', key: 'g' }));
+    };
+
+    // 1. Кнопка в левом верхнем углу экрана
+    const btnTopLeft = document.createElement('button');
+    btnTopLeft.type = 'button';
+    btnTopLeft.id = 'm-atk-tl';
+    btnTopLeft.className = 'ctrl-btn';
+    btnTopLeft.textContent = '⚔️';
+    btnTopLeft.style.cssText = 'position:fixed;top:64px;left:16px;z-index:10000;border-color:#ef4444;color:#fca5a5;box-shadow:0 0 14px rgba(239,68,68,.45);display:none';
+    btnTopLeft.addEventListener('pointerdown', shootAction);
+    document.body.appendChild(btnTopLeft);
+
+    // 2. Кнопка прямо над кнопкой [E] (в правом блоке управления)
+    const actBtn = document.getElementById('m-act');
+    let btnAboveE = null;
+    if (actBtn) {
+        let col = document.getElementById('m-act-col');
+        if (!col) {
+            col = document.createElement('div');
+            col.id = 'm-act-col';
+            col.style.cssText = 'display:flex;flex-direction:column;gap:8px;align-items:center';
+            actBtn.parentNode.insertBefore(col, actBtn);
+            col.appendChild(actBtn);
+        }
+        btnAboveE = document.createElement('button');
+        btnAboveE.type = 'button';
+        btnAboveE.id = 'm-atk-r';
+        btnAboveE.className = 'ctrl-btn';
+        btnAboveE.textContent = '⚔️';
+        btnAboveE.style.cssText = 'border-color:#ef4444;color:#fca5a5;box-shadow:0 0 12px rgba(239,68,68,.4);display:none';
+        btnAboveE.addEventListener('pointerdown', shootAction);
+        col.insertBefore(btnAboveE, actBtn);
+    }
+
+    // Показываем кнопки во 2-м зале Хаба (DM-Арена) или когда ЗЗ выключена ГА
+    setInterval(() => {
+        const gzOff = document.getElementById('btn-gz') && document.getElementById('btn-gz').textContent.includes('ВЫКЛ');
+        const inCombatZone = (gameMode === 'hub' && gameRunning && !spectateTargetId && (hubRoom === 2 || gzOff));
+        btnTopLeft.style.display = inCombatZone ? 'inline-flex' : 'none';
+        if (btnAboveE) btnAboveE.style.display = inCombatZone ? 'inline-flex' : 'none';
+    }, 200);
+})();
 </script>
 </body>
 </html>
