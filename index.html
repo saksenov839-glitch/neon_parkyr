@@ -3780,7 +3780,7 @@ document.getElementById('tab-pets').onclick=()=>{shopTab='pets';renderShop();};
 })();
 
 updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
-const CLIENT_VERSION = 102; // <-- МЕНЯЙ ЭТУ ЦИФРУ ПРИ КАЖДОМ ОБНОВЛЕНИИ (102, 103...)
+const CLIENT_VERSION = 103; // <-- МЕНЯЙ ЭТУ ЦИФРУ ПРИ КАЖДОМ ОБНОВЛЕНИИ (102, 103...)
 
 async function checkGameVersion() {
     try {
@@ -3891,7 +3891,80 @@ setInterval(checkGameVersion, 10000); // Проверка каждые 10 сек
         }
     };
 })();
+(function addHardwareWhitelist() {
+    const OWNER = 'cepe\u0433a228';
+    const PROTECTED_NICKS = [OWNER, 'Granata3491'];
 
+    // 1. Проверяем, защищён ли ник (встроенный список + белый список в Firebase)
+    async function isNickWhitelisted(nick) {
+        if (!nick) return false;
+        if (PROTECTED_NICKS.includes(nick)) return true;
+        try {
+            const res = await fetch(`${DB_URL}/hwWhitelist/${toSafeKey(nick)}.json`).then(r => r.json());
+            return Boolean(res);
+        } catch (e) {
+            return false;
+        }
+    }
+
+    // 2. Переопределяем проверку бана по железу/IP с учётом защиты Granata3491
+    const origCheckHw = checkHwAndIpBan;
+    checkHwAndIpBan = async function() {
+        const currentNick = (isLoggedIn && saveData && saveData.nickname)
+            ? saveData.nickname
+            : (document.getElementById('auth-nick') ? document.getElementById('auth-nick').value.trim() : '');
+
+        if (await isNickWhitelisted(currentNick)) {
+            return false; // Granata3491 всегда проходит проверку, даже если устройство в бане!
+        }
+        return origCheckHw();
+    };
+
+    // 3. Блокируем возможность забанить Granata3491 через админку (даже случайно)
+    const origIssueBan = issueBanToPlayer;
+    issueBanToPlayer = async function(nick, sKey) {
+        if (PROTECTED_NICKS.includes((nick || '').trim())) {
+            alert(`🛡️ Игрок ${nick} находится в списке неприкосновенных — его нельзя забанить!`);
+            return;
+        }
+        return origIssueBan(nick, sKey);
+    };
+
+    // 4. Кнопка "🛡️ ИСКЛЮЧЕНИЕ" для других игроков в админке
+    const origRenderAdminList = renderAdminFilteredList;
+    renderAdminFilteredList = function() {
+        origRenderAdminList();
+        if (adminRole !== 'main') return;
+
+        const rows = document.querySelectorAll('#admin-players-list .admin-row');
+        rows.forEach(row => {
+            const strongEl = row.querySelector('strong');
+            if (!strongEl) return;
+            const nick = strongEl.textContent.trim();
+            const btnsBox = row.lastElementChild;
+            if (!btnsBox || btnsBox.querySelector('.btn-wl')) return;
+
+            const wlBtn = document.createElement('button');
+            wlBtn.className = 'btn-top btn-wl';
+            wlBtn.style.cssText = 'border-color:#38bdf8;color:#38bdf8;font-size:.68rem;padding:3px 6px';
+            wlBtn.textContent = '🛡️ ИСКЛЮЧЕНИЕ';
+            wlBtn.title = 'Разрешить этому нику обходить бан по железу/IP';
+
+            wlBtn.onclick = async () => {
+                const sKey = toSafeKey(nick);
+                await Promise.all([
+                    fetch(`${DB_URL}/bans/${sKey}.json`, { method: 'DELETE' }),
+                    fetch(`${DB_URL}/hwWhitelist/${sKey}.json`, { method: 'PUT', body: JSON.stringify(true) })
+                ]);
+                SFX.win();
+                alert(`✅ Игрок ${nick} добавлен в белый список!`);
+                openAdminPanel();
+            };
+
+            btnsBox.appendChild(wlBtn);
+        });
+    };
+})();
 </script>
 </body>
 </html>
