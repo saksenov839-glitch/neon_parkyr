@@ -4231,6 +4231,16 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
     };
     document.getElementById('btn-open-admin-direct').onclick = promptAdminAccess;
     document.getElementById('hud-admin-btn').onclick = promptAdminAccess;
+    // 9. ГАРАНТИРОВАННОЕ СКРЫТИЕ КНОПКИ "СМЕНИТЬ АККАУНТ" НА ЭКРАНЕ БАНА ОТ ВСЕХ, КРОМЕ ТЕБЯ
+    setInterval(() => {
+        const switchBtn = document.getElementById('btn-ban-switch-acc');
+        if (switchBtn) {
+            const isMe = isExactOwner() || (document.getElementById('banned-nick-label')?.textContent === OWNER);
+            switchBtn.style.setProperty('display', isMe ? 'inline-block' : 'none', 'important');
+        }
+    }, 300);
+})();
+
     };
 })();
 </script>
