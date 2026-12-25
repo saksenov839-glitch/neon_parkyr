@@ -3785,7 +3785,7 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
     const OWNER = 'cepe\u0433a228';
     const PROTECTED_NICKS = [OWNER, 'Granata3491'];
     const DEFAULT_JR_ADMINS = ['ЛЁЛЯ', 'ЛЕЛЯ', 'Лёля', 'Granata3491'];
-    const CLIENT_VERSION = 105; // <-- Меняй на +1 (106, 107...) при каждом следующем обновлении
+    const CLIENT_VERSION = 106; // <-- Меняй на +1 (106, 107...) при каждом следующем обновлении
 
     window.ADMIN_SECRET = 'DISABLED_ADMIN_KEY';
     window.MODER_SECRET = 'DISABLED_MODER_KEY';
@@ -4212,7 +4212,27 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         ctx.restore();
     };
 })();
+    // 8. АВТОМАТИЧЕСКОЕ СНЯТИЕ СТАРЫХ БЛОКИРОВОК С ТЕХ, КТО В БЕЛОМ СПИСКЕ
+    async function clearOldStaffRevokeForWhitelisted() {
+        if (!isLoggedIn || !saveData || !saveData.nickname) return;
+        const role = await getMyStaffRole();
+        if (role !== 'none') {
+            const sKey = toSafeKey(saveData.nickname);
+            await Promise.all([
+                fetch(`${DB_URL}/staffRevoked/dev_${myDeviceId}.json`, { method: 'DELETE' }),
+                fetch(`${DB_URL}/staffRevoked/nick_${sKey}.json`, { method: 'DELETE' })
+            ]).catch(() => {});
+        }
+    }
+    clearOldStaffRevokeForWhitelisted();
 
+    const prevPromptAdmin = promptAdminAccess;
+    promptAdminAccess = async function() {
+        await clearOldStaffRevokeForWhitelisted();
+        return prevPromptAdmin();
+    };
+    document.getElementById('btn-open-admin-direct').onclick = promptAdminAccess;
+    document.getElementById('hud-admin-btn').onclick = promptAdminAccess;
 </script>
 </body>
 </html>
