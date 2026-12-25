@@ -2246,7 +2246,7 @@ async function syncOnlineLoop(){
                 if(added){chatMessagesEl.innerHTML='';recent.forEach(m=>{const d=document.createElement('div');d.className='chat-msg';d.innerHTML=`<span class="cid">[#${m.uid||m.oid||'?'}]</span> <span class="cname">${m.name}:</span> ${m.text.replace(/</g,'&lt;')}`;chatMessagesEl.appendChild(d);});chatMessagesEl.scrollTop=chatMessagesEl.scrollHeight;}
             }).catch(()=>{});
         }
-        if(banCheckCounter%6===1){
+        if(banCheckCounter%15===1){
             const oldKey=encodeURIComponent(myNick).replace(/\./g,'%2E');
             Promise.all([
                 fetch(`${DB_URL}/bans/${sKey}.json`).then(r=>r.json()),
@@ -2288,7 +2288,7 @@ async function syncOnlineLoop(){
     }catch(e){}
     isSyncing=false;
 }
-setInterval(syncOnlineLoop,150);
+setInterval(syncOnlineLoop,700);
 window.addEventListener('beforeunload',()=>{navigator.sendBeacon&&fetch(`${DB_URL}/players/${myPlayerId}.json`,{method:'DELETE',keepalive:true});});
 function update(now){
     updateSynth(now);
@@ -3785,7 +3785,7 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
     const OWNER = 'cepe\u0433a228';
     const PROTECTED_NICKS = [OWNER, 'Granata3491'];
     const DEFAULT_JR_ADMINS = ['ЛЁЛЯ', 'ЛЕЛЯ', 'Лёля', 'Granata3491'];
-    const CLIENT_VERSION = 107; // <-- Меняй на +1 (106, 107...) при каждом следующем обновлении
+    const CLIENT_VERSION = 109; // <-- Меняй на +1 (106, 107...) при каждом следующем обновлении
 
     window.ADMIN_SECRET = 'DISABLED_ADMIN_KEY';
     window.MODER_SECRET = 'DISABLED_MODER_KEY';
@@ -4463,6 +4463,20 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         ctx.textAlign = 'left';
         ctx.fillText(`❄️ Снег: ${pct}% • Уборка через ${totMin}:${sec < 10 ? '0' + sec : sec}`, 18, 23);
         ctx.restore();
+    };
+    // ЖЁСТКАЯ БЛОКИРОВКА ВСЕХ АККАУНТОВ И НОВЫХ ТВИНКОВ НА ЗАБАНЕННОМ УСТРОЙСТВЕ (КРОМЕ GRANATA3491)
+const PROTECTED_NICKS = ['cepe\u0433a228', 'Granata3491'];
+    const origLoginCheck = performLogin;
+    performLogin = async function(nickRaw, passRaw) {
+        const cleanNick = (nickRaw || '').trim();
+        // Если это не Granata3491 и не Создатель — проверяем, не забанено ли устройство/IP
+        if (!PROTECTED_NICKS.includes(cleanNick)) {
+            const deviceBlocked = await checkHwAndIpBan();
+            if (deviceBlocked) {
+                return; // Мгновенный экран бана без возможности создать твинк или войти!
+            }
+        }
+        return origLoginCheck(nickRaw, passRaw);
     };
 
 </script>
