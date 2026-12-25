@@ -3130,6 +3130,67 @@ document.getElementById('tab-pets').onclick=()=>{shopTab='pets';renderShop();};
     },450);
 })();
 
+// Гарантированное отображение и выдача всех новых скинов, аксессуаров, эффектов и питомцев в админке
+(function fixAdminNewItemsAndEquip(){
+    const origInit=initAdminGiftDropdowns;
+    initAdminGiftDropdowns=function(){
+        origInit();
+        const sSel=document.getElementById('gift-skin-select');
+        const aSel=document.getElementById('gift-acc-select');
+        if(sSel){
+            sSel.innerHTML='';
+            const newSkins=SKINS.filter(s=>s.id.startsWith('ny_')||s.id==='admin_legend');
+            const oldSkins=SKINS.filter(s=>!s.id.startsWith('ny_')&&s.id!=='admin_legend');
+            [...newSkins,...oldSkins].forEach(s=>{
+                const o=document.createElement('option');
+                o.value=s.id;
+                o.textContent=(s.id.startsWith('ny_')?'🆕 ':'')+'Скин: '+s.name;
+                sSel.appendChild(o);
+            });
+        }
+        if(aSel){
+            aSel.innerHTML='';
+            const validAccs=ACCS.filter(a=>a.id!=='none');
+            const newAccs=validAccs.filter(a=>a.id.startsWith('ny_'));
+            const oldAccs=validAccs.filter(a=>!a.id.startsWith('ny_'));
+            [...newAccs,...oldAccs].forEach(a=>{
+                const o=document.createElement('option');
+                o.value=a.id;
+                o.textContent=(a.id.startsWith('ny_')?'🆕 ':'')+'Акс: '+a.name;
+                aSel.appendChild(o);
+            });
+        }
+    };
+
+    // Надеваем выданный скин/акс у игрока даже если он уже был в инвентаре
+    setInterval(async()=>{
+        if(!isLoggedIn||isBanned||!saveData.nickname)return;
+        try{
+            const sKey=toSafeKey(saveData.nickname);
+            const gifts=await fetch(`${DB_URL}/gifts/${sKey}.json`).then(r=>r.json());
+            if(!gifts)return;
+            let changed=false;
+            for(const k in gifts){
+                const g=gifts[k];
+                if(!g)continue;
+                if(g.type==='skin'&&g.id){
+                    await fetch(`${DB_URL}/gifts/${sKey}/${k}.json`,{method:'DELETE'});
+                    if(!saveData.ownedSkins.includes(g.id))saveData.ownedSkins.push(g.id);
+                    saveData.equippedSkin=g.id;changed=true;
+                }else if(g.type==='acc'&&g.id){
+                    await fetch(`${DB_URL}/gifts/${sKey}/${k}.json`,{method:'DELETE'});
+                    if(!saveData.ownedAccs.includes(g.id))saveData.ownedAccs.push(g.id);
+                    saveData.equippedAcc=g.id;changed=true;
+                }
+            }
+            if(changed){
+                saveProgress();SFX.win();
+                if(!shopScreen.classList.contains('hidden'))renderShop();
+            }
+        }catch(e){}
+    },450);
+})();
+
 updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
 </script>
 </body>
