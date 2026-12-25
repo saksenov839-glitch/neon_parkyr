@@ -4241,6 +4241,152 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         }
     }, 300);
 })();
+    // 10. НАКОПЛЕНИЕ МЯГКОГО СНЕГА ВО ВСЕХ 4 ЗАЛАХ ХАБА С КОЛЛИЗИЕЙ И ОЧИСТКОЙ РАЗ В 1.5 ЧАСА
+    const SNOW_RESET_MS = 90 * 60 * 1000; // 1.5 часа (90 минут)
+    let lastSnowSlot = Math.floor(Date.now() / SNOW_RESET_MS);
+    let snowAccumDepth = 0; // Высота снежного покрова (0..56 px)
+    let stuckSnowFrames = 0;
+
+    function getSnowLayerHeightAt(worldX) {
+        if (snowAccumDepth <= 0.5) return 0;
+        const wave = Math.sin(worldX * 0.0045) * 0.25 + Math.cos(worldX * 0.011) * 0.15 + 0.85;
+        return Math.max(0, snowAccumDepth * wave);
+    }
+
+    // Участки пола по залам Хаба (в 3-м зале учитываются и поверхность, и 3 яруса шахты без перекрытия спусков)
+    function getRoomSnowFloors(room) {
+        if (room === 1) return [{ x1: 0, x2: 15500, y: 400 }];
+        if (room === 2) return [{ x1: 0, x2: 15000, y: 400 }];
+        if (room === 3) return [
+            { x1: 0, x2: 1450, y: 400 },
+            { x1: 14550, x2: 16000, y: 400 },
+            { x1: 1250, x2: 14750, y: 780 },
+            { x1: 1800, x2: 14200, y: 1120 },
+            { x1: 2400, x2: 13600, y: 1460 }
+        ];
+        return [{ x1: 0, x2: 16500, y: 400 }];
+    }
+
+    const prevSnowUpdate = update;
+    update = function(now) {
+        prevSnowUpdate(now);
+        if (!gameRunning || gameMode !== 'hub' || spectateTargetId) return;
+
+        // 1. Сброс снега на всей карте каждые 1.5 часа
+        const curSlot = Math.floor(Date.now() / SNOW_RESET_MS);
+        if (curSlot !== lastSnowSlot) {
+            lastSnowSlot = curSlot;
+            snowAccumDepth = 0;
+            stuckSnowFrames = 0;
+            spawnParticles(player.x + 14, player.y + 20, '#ffffff', 35);
+            chatBubbles[saveData.nickname] = { text: '🚜 Карта очищена от снега (обновление раз в 1.5 часа)!', until: Date.now() + 4500 };
+        } else {
+            snowAccumDepth = Math.min(56, snowAccumDepth + 0.0105);
+        }
+
+        // 2. Коллизия мягкого снега и выталкивание сквозь сугроб при застревании
+        if (!snowplow.driven && !activeCart && !activeCheats.fly && !activeCheats.noclip && player.jetpackTimer <= 0) {
+            const footX = player.x + player.w / 2;
+            const playerBottom = player.y + player.h;
+            const floors = getRoomSnowFloors(hubRoom);
+            const floorObj = floors.find(f => footX >= f.x1 && footX <= f.x2 && Math.abs(playerBottom - f.y) <= 65);
+
+            if (floorObj) {
+                const depthHere = getSnowLayerHeightAt(footX);
+                if (depthHere > 2) {
+                    const snowSurfaceY = floorObj.y - depthHere;
+
+                    if (player.vy >= 0 && playerBottom >= snowSurfaceY && playerBottom <= floorObj.y + 4) {
+                        const sink = Math.min(10, depthHere * 0.22);
+                        player.y = snowSurfaceY + sink - player.h;
+                        player.vy = 0;
+                        player.grounded = true;
+                        player.jumpsLeft = 2;
+                        if (depthHere > 22) player.vx *= 0.88;
+                    }
+
+                    // Если сугроб стал слишком глубоким и игрок застрял — выбрасывает сквозь снег наверх
+                    if (depthHere >= 36 && playerBottom > snowSurfaceY + 18) {
+                        stuckSnowFrames++;
+                        if (stuckSnowFrames > 45) {
+                            stuckSnowFrames = 0;
+                            player.y = snowSurfaceY - player.h - 4;
+                            player.vy = -5.5;
+                            player.grounded = false;
+                            SFX.jump();
+                            spawnParticles(footX, snowSurfaceY, '#ffffff', 28);
+                            spawnParticles(footX, snowSurfaceY + 8, '#bae6fd', 18);
+                            chatBubbles[saveData.nickname] = { text: '❄️ Выбрался сквозь глубокий снег!', until: Date.now() + 2500 };
+                        }
+                    } else {
+                        stuckSnowFrames = Math.max(0, stuckSnowFrames - 2);
+                    }
+                }
+            }
+        }
+    };
+
+    const prevSnowDraw = draw;
+    draw = function(now) {
+        prevSnowDraw(now);
+        if (!gameRunning || gameMode !== 'hub') return;
+
+        if (snowAccumDepth > 0.5) {
+            ctx.save();
+            ctx.translate(-cameraX, -cameraY);
+
+            const floors = getRoomSnowFloors(hubRoom);
+            for (const fl of floors) {
+                const startX = Math.max(fl.x1, Math.floor(cameraX / 40) * 40 - 40);
+                const endX = Math.min(fl.x2, cameraX + canvas.width + 80);
+                if (startX >= endX) continue;
+
+                const grad = ctx.createLinearGradient(0, fl.y - snowAccumDepth - 6, 0, fl.y + 2);
+                grad.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
+                grad.addColorStop(0.55, 'rgba(224, 242, 254, 0.86)');
+                grad.addColorStop(1, 'rgba(125, 211, 252, 0.78)');
+
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.moveTo(startX, fl.y + 2);
+                for (let x = startX; x <= endX; x += 40) {
+                    const nx = Math.min(endX, x + 40);
+                    const mx = (x + nx) / 2;
+                    ctx.quadraticCurveTo(mx, fl.y - getSnowLayerHeightAt(mx), nx, fl.y - getSnowLayerHeightAt(nx));
+                }
+                ctx.lineTo(endX, fl.y + 2);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                for (let x = startX; x <= endX; x += 40) {
+                    const nx = Math.min(endX, x + 40);
+                    const mx = (x + nx) / 2;
+                    if (x === startX) ctx.moveTo(x, fl.y - getSnowLayerHeightAt(x));
+                    ctx.quadraticCurveTo(mx, fl.y - getSnowLayerHeightAt(mx), nx, fl.y - getSnowLayerHeightAt(nx));
+                }
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        // Индикатор снега и таймер до очистки (1.5 часа) во всех залах Хаба
+        const msLeft = SNOW_RESET_MS - (Date.now() % SNOW_RESET_MS);
+        const totMin = Math.floor(msLeft / 60000);
+        const sec = Math.floor((msLeft % 60000) / 1000);
+        const pct = Math.min(100, Math.round((snowAccumDepth / 56) * 100));
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(6, 12, 24, 0.78)';
+        ctx.fillRect(10, 8, 255, 22);
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillStyle = '#bae6fd';
+        ctx.textAlign = 'left';
+        ctx.fillText(`❄️ Снег: ${pct}% • Уборка через ${totMin}:${sec < 10 ? '0' + sec : sec}`, 18, 23);
+        ctx.restore();
+};
 </script>
 </body>
 </html>
