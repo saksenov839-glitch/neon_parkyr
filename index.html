@@ -2999,7 +2999,139 @@ document.getElementById('tab-pets').onclick=()=>{shopTab='pets';renderShop();};
     };
 })();
 
+// Админ-панель: добавление всех новых скинов, аксов, эффектов и питомцев (выдача и снятие)
+(function upgradeAdminGiftsAllItems(){
+    const baseInit=initAdminGiftDropdowns;
+    initAdminGiftDropdowns=function(){
+        const sSel=document.getElementById('gift-skin-select'),aSel=document.getElementById('gift-acc-select');
+        if(sSel) sSel.innerHTML='';
+        if(aSel) aSel.innerHTML='';
+        baseInit();
+
+        // Добавляем строку выбора и выдачи/снятия Эффектов и Питомцев в админку
+        const giftPanel=document.querySelector('#admin-screen .admin-gift-panel');
+        if(giftPanel && !document.getElementById('gift-effect-select')){
+            const row=document.createElement('div');
+            row.className='admin-add-row';
+            row.innerHTML=`
+                <select id="gift-effect-select" class="admin-select"></select>
+                <button class="btn-gift" id="btn-give-effect">+ ЭФФЕКТ</button>
+                <button class="btn-ban" id="btn-take-effect">- ЭФФЕКТ</button>
+                <select id="gift-pet-select" class="admin-select"></select>
+                <button class="btn-gift" id="btn-give-pet">+ ПИТОМЕЦ</button>
+                <button class="btn-ban" id="btn-take-pet">- ПИТОМЕЦ</button>
+            `;
+            const rows=giftPanel.querySelectorAll('.admin-add-row');
+            if(rows[2]) giftPanel.insertBefore(row, rows[2]);
+            else giftPanel.appendChild(row);
+
+            const efSel=document.getElementById('gift-effect-select');
+            EFFECTS.filter(e=>e.id!=='none').forEach(e=>{
+                const o=document.createElement('option'); o.value=e.id; o.textContent='Эффект: '+e.name; efSel.appendChild(o);
+            });
+
+            const petSel=document.getElementById('gift-pet-select');
+            PETS.filter(p=>p.id!=='none').forEach(p=>{
+                const o=document.createElement('option'); o.value=p.id; o.textContent='Пет: '+p.name; petSel.appendChild(o);
+            });
+
+            document.getElementById('btn-give-effect').onclick=()=>{
+                const t=document.getElementById('gift-target-input').value;
+                sendAdminGift(t,{type:'effect',id:efSel.value},`Выдан эффект игроку ${t}`);
+            };
+            document.getElementById('btn-take-effect').onclick=()=>{
+                const t=document.getElementById('gift-target-input').value;
+                sendAdminGift(t,{type:'takeEffect',id:efSel.value},`Забран эффект у игрока ${t}`);
+            };
+            document.getElementById('btn-give-pet').onclick=()=>{
+                const t=document.getElementById('gift-target-input').value;
+                sendAdminGift(t,{type:'pet',id:petSel.value},`Выдан питомец игроку ${t}`);
+            };
+            document.getElementById('btn-take-pet').onclick=()=>{
+                const t=document.getElementById('gift-target-input').value;
+                sendAdminGift(t,{type:'takePet',id:petSel.value},`Забран питомец у игрока ${t}`);
+            };
+        }
+    };
+
+    // Скрываем новую строку от младшего админа (как и скины/аксы)
+    const baseOpenAdmin=openAdminPanel;
+    openAdminPanel=async function(){
+        await baseOpenAdmin();
+        const isJr=(adminRole==='junior');
+        const efSel=document.getElementById('gift-effect-select');
+        if(efSel && efSel.parentElement) efSel.parentElement.classList.toggle('hidden',isJr);
+    };
+
+    // Запись выдачи/снятия эффектов и петов в базу аккаунта (даже если игрок оффлайн)
+    const baseSendGift=sendAdminGift;
+    sendAdminGift=async function(targetNick,giftPayload,msgText){
+        await baseSendGift(targetNick,giftPayload,msgText);
+        const clean=(targetNick||'').trim();
+        if(!clean || !['effect','takeEffect','pet','takePet'].includes(giftPayload.type)) return;
+        try{
+            const sKey=toSafeKey(clean);
+            const acc=await fetch(`${DB_URL}/accounts/${sKey}.json`).then(r=>r.json());
+            if(acc){
+                if(giftPayload.type==='effect'){
+                    acc.ownedEffects=acc.ownedEffects||['none'];
+                    if(!acc.ownedEffects.includes(giftPayload.id)) acc.ownedEffects.push(giftPayload.id);
+                    acc.equippedEffect=giftPayload.id;
+                }else if(giftPayload.type==='takeEffect' && giftPayload.id!=='none'){
+                    acc.ownedEffects=(acc.ownedEffects||['none']).filter(x=>x!==giftPayload.id);
+                    if(acc.equippedEffect===giftPayload.id) acc.equippedEffect='none';
+                }else if(giftPayload.type==='pet'){
+                    acc.ownedPets=acc.ownedPets||['none'];
+                    if(!acc.ownedPets.includes(giftPayload.id)) acc.ownedPets.push(giftPayload.id);
+                    acc.equippedPet=giftPayload.id;
+                }else if(giftPayload.type==='takePet' && giftPayload.id!=='none'){
+                    acc.ownedPets=(acc.ownedPets||['none']).filter(x=>x!==giftPayload.id);
+                    if(acc.equippedPet===giftPayload.id) acc.equippedPet='none';
+                }
+                await fetch(`${DB_URL}/accounts/${sKey}.json`,{method:'PUT',body:JSON.stringify(acc)});
+            }
+        }catch(e){}
+    };
+
+    // Мгновенное получение/снятие эффектов и питомцев у онлайн-игроков
+    setInterval(async()=>{
+        if(!isLoggedIn || isBanned || !saveData.nickname) return;
+        try{
+            const sKey=toSafeKey(saveData.nickname);
+            const gifts=await fetch(`${DB_URL}/gifts/${sKey}.json`).then(r=>r.json());
+            if(!gifts) return;
+            let changed=false;
+            for(const k in gifts){
+                const g=gifts[k];
+                if(!g || !['effect','takeEffect','pet','takePet'].includes(g.type)) continue;
+                await fetch(`${DB_URL}/gifts/${sKey}/${k}.json`,{method:'DELETE'});
+                ensureExtraSave();
+                if(g.type==='effect' && g.id){
+                    if(!saveData.ownedEffects.includes(g.id)) saveData.ownedEffects.push(g.id);
+                    saveData.equippedEffect=g.id; changed=true;
+                }else if(g.type==='takeEffect' && g.id && g.id!=='none'){
+                    saveData.ownedEffects=saveData.ownedEffects.filter(x=>x!==g.id);
+                    if(saveData.equippedEffect===g.id) saveData.equippedEffect='none';
+                    changed=true;
+                }else if(g.type==='pet' && g.id){
+                    if(!saveData.ownedPets.includes(g.id)) saveData.ownedPets.push(g.id);
+                    saveData.equippedPet=g.id; changed=true;
+                }else if(g.type==='takePet' && g.id && g.id!=='none'){
+                    saveData.ownedPets=saveData.ownedPets.filter(x=>x!==g.id);
+                    if(saveData.equippedPet===g.id) saveData.equippedPet='none';
+                    changed=true;
+                }
+            }
+            if(changed){
+                saveProgress(); SFX.win();
+                if(!shopScreen.classList.contains('hidden')) renderShop();
+            }
+        }catch(e){}
+    },450);
+})();
+
 updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
 </script>
 </body>
 </html>
+
