@@ -3260,9 +3260,458 @@ document.getElementById('tab-pets').onclick=()=>{shopTab='pets';renderShop();};
         return baseSendGift(targetNick,giftPayload,msgText);
     };
 })();
+// === ИТОГОВЫЙ ОБЪЕДИНЁННЫЙ ПАТЧ (ЧАСТЬ 1 ИЗ 2) ===
+(function finalMasterPatch(){
+    const EXACT_OWNER = 'cepe\u0433a228';
+    function isExactOwner(){
+        return isLoggedIn && saveData && saveData.nickname === EXACT_OWNER;
+    }
+
+    // 1. Новые цены на эффекты и питомцев + живые радужные искры и молнии
+    const newPrices={
+        v_fire:4500, v_water:6500, v_toxic:9000, v_void:13000, t_rainbow:18000, t_lightning:25000,
+        p_cat:5000, p_fox:8500, p_owl:14000, p_dragon:22000
+    };
+    EFFECTS.forEach(e=>{ if(newPrices[e.id]!==undefined) e.price=newPrices[e.id]; });
+    PETS.forEach(p=>{ if(newPrices[p.id]!==undefined) p.price=newPrices[p.id]; });
+
+    drawEffectPreview=function(c,mode,c1,c2){
+        const cx=34,cy=30;drawSoftGlow(c,cx,cy,28,c1,0.85);drawSoftGlow(c,cx,cy,18,c2,0.7);
+        drawCharacter(c,23,14,22,32,getSkin(),saveData.equippedAcc,1,false,0,false);
+        c.save();
+        if(mode==='aurora'){
+            const cols=['#ff007f','#ff6b00','#facc15','#00ff66','#00f3ff','#a855f7'];
+            for(let i=0;i<24;i++){
+                const px=cx+Math.sin(i*2.1)*13,py=cy+Math.cos(i*1.7)*18;
+                drawSoftGlow(c,px,py,5.5,cols[i%cols.length],0.9);
+                c.fillStyle='#ffffff';c.beginPath();c.arc(px,py,1.3,0,Math.PI*2);c.fill();
+            }
+        }else if(mode==='spark'){
+            c.strokeStyle='#ffffff';c.shadowBlur=8;c.shadowColor=c1;c.lineWidth=1.1;
+            for(let b=0;b<7;b++){
+                c.beginPath();let lx=cx+(Math.sin(b*3.1)*13),ly=12+(b%3)*8;c.moveTo(lx,ly);
+                for(let s=0;s<4;s++){lx+=Math.cos(b+s*2.4)*9;ly+=6;c.lineTo(lx,ly);}
+                c.stroke();
+            }
+        }else{
+            [[15,40,4.5],[51,38,4],[18,22,3.5],[49,20,4.5],[24,10,3],[44,11,3.5],[34,46,4]].forEach(([px,py,pr],idx)=>{drawSoftGlow(c,px,py,pr*1.8,idx%2===0?c1:c2,0.95);c.fillStyle=idx%2===0?c2:'#ffffff';c.beginPath();c.arc(px,py,pr*0.45,0,Math.PI*2);c.fill();});
+        }
+        c.restore();
+    };
+
+    const baseDraw=draw;
+    draw=function(now){
+        const savedEf=saveData.equippedEffect;
+        const isCustomEf=(savedEf==='t_rainbow'||savedEf==='t_lightning');
+        if(isCustomEf) saveData.equippedEffect='none';
+        baseDraw(now);
+        saveData.equippedEffect=savedEf;
+
+        if(!spectateTargetId&&gameRunning&&isCustomEf){
+            const ef=EFFECTS.find(e=>e.id===savedEf);
+            if(ef){
+                ctx.save();
+                ctx.translate(-cameraX,-cameraY);
+                const cx=player.x+player.w/2,cy=player.y+player.h/2;
+                if(ef.mode==='aurora'){
+                    const cols=['#ff007f','#ff6b00','#facc15','#00ff66','#00f3ff','#a855f7'];
+                    for(let i=0;i<26;i++){
+                        const t=now/(210+(i%5)*35)+i*1.37;
+                        const px=cx+Math.sin(t)*13+Math.cos(t*1.9+i)*5;
+                        const py=cy+Math.cos(t*1.2)*19+Math.sin(t*2.1)*4;
+                        drawSoftGlow(ctx,px,py,6.5,cols[(i+Math.floor(now/140))%cols.length],0.95);
+                        ctx.fillStyle='#ffffff';ctx.beginPath();ctx.arc(px,py,1.4,0,Math.PI*2);ctx.fill();
+                    }
+                }else if(ef.mode==='spark'){
+                    ctx.shadowBlur=10;ctx.shadowColor=ef.c1;
+                    for(let b=0;b<9;b++){
+                        ctx.strokeStyle=(b%3===0)?ef.c1:'#ffffff';ctx.lineWidth=(b%2===0)?1.2:0.9;
+                        ctx.beginPath();let lx=cx+(Math.random()-0.5)*26,ly=player.y+Math.random()*14;ctx.moveTo(lx,ly);
+                        const segs=3+Math.floor(Math.random()*3);
+                        for(let s=0;s<segs;s++){lx+=(Math.random()-0.5)*18;ly+=6+Math.random()*7;ctx.lineTo(lx,ly);}
+                        ctx.stroke();
+                    }
+                }
+                ctx.restore();
+            }
+        }
+    };
+
+    // 2. Запрет отскока от стен в "Пол — это лава" + жёсткая коллизия окна арены
+    const baseLava=startEventLava;
+    startEventLava=function(){
+        baseLava();
+        platforms=platforms.filter(pl=>pl.h<500);
+    };
+
+    const baseUpd=update;
+    update=function(now){
+        baseUpd(now);
+        if(!gameRunning||spectateTargetId)return;
+        if(gameMode==='event_lava'){
+            player.wallDir=0;
+            if(player.x<0){ player.x=0; if(player.vx<0) player.vx=0; }
+            if(player.x+player.w>1400){ player.x=1400-player.w; if(player.vx>0) player.vx=0; }
+            if(player.y<-1120){ player.y=-1120; if(player.vy<0) player.vy=0; }
+        }
+    };
+
+    // 3. Все новые скины, аксы, эффекты и питомцы в админке
+    initAdminGiftDropdowns=function(){
+        const sSel=document.getElementById('gift-skin-select');
+        const aSel=document.getElementById('gift-acc-select');
+        if(sSel){
+            sSel.innerHTML='';
+            const newSkins=SKINS.filter(s=>s.id.startsWith('ny_')||s.id==='admin_legend');
+            const oldSkins=SKINS.filter(s=>!s.id.startsWith('ny_')&&s.id!=='admin_legend');
+            [...newSkins,...oldSkins].forEach(s=>{
+                const o=document.createElement('option');
+                o.value=s.id;
+                o.textContent=(s.id.startsWith('ny_')?'🆕 ':'')+'Скин: '+s.name;
+                sSel.appendChild(o);
+            });
+        }
+        if(aSel){
+            aSel.innerHTML='';
+            const validAccs=ACCS.filter(a=>a.id!=='none');
+            const newAccs=validAccs.filter(a=>a.id.startsWith('ny_'));
+            const oldAccs=validAccs.filter(a=>!a.id.startsWith('ny_'));
+            [...newAccs,...oldAccs].forEach(a=>{
+                const o=document.createElement('option');
+                o.value=a.id;
+                o.textContent=(a.id.startsWith('ny_')?'🆕 ':'')+'Акс: '+a.name;
+                aSel.appendChild(o);
+            });
+        }
+
+        const giftPanel=document.querySelector('#admin-screen .admin-gift-panel');
+        if(giftPanel && !document.getElementById('gift-effect-select')){
+            const row=document.createElement('div');
+            row.className='admin-add-row';
+            row.innerHTML=`
+                <select id="gift-effect-select" class="admin-select"></select>
+                <button class="btn-gift" id="btn-give-effect">+ ЭФФЕКТ</button>
+                <button class="btn-ban" id="btn-take-effect">- ЭФФЕКТ</button>
+                <select id="gift-pet-select" class="admin-select"></select>
+                <button class="btn-gift" id="btn-give-pet">+ ПИТОМЕЦ</button>
+                <button class="btn-ban" id="btn-take-pet">- ПИТОМЕЦ</button>
+            `;
+            const rows=giftPanel.querySelectorAll('.admin-add-row');
+            if(rows[2]) giftPanel.insertBefore(row, rows[2]);
+            else giftPanel.appendChild(row);
+
+            const efSel=document.getElementById('gift-effect-select');
+            EFFECTS.filter(e=>e.id!=='none').forEach(e=>{
+                const o=document.createElement('option'); o.value=e.id; o.textContent='Эффект: '+e.name; efSel.appendChild(o);
+            });
+
+            const petSel=document.getElementById('gift-pet-select');
+            PETS.filter(p=>p.id!=='none').forEach(p=>{
+                const o=document.createElement('option'); o.value=p.id; o.textContent='Пет: '+p.name; petSel.appendChild(o);
+            });
+
+            document.getElementById('btn-give-effect').onclick=()=>{
+                const t=document.getElementById('gift-target-input').value;
+                sendAdminGift(t,{type:'effect',id:efSel.value},`Выдан эффект игроку ${t}`);
+            };
+            document.getElementById('btn-take-effect').onclick=()=>{
+                const t=document.getElementById('gift-target-input').value;
+                sendAdminGift(t,{type:'takeEffect',id:efSel.value},`Забран эффект у игрока ${t}`);
+            };
+            document.getElementById('btn-give-pet').onclick=()=>{
+                const t=document.getElementById('gift-target-input').value;
+                sendAdminGift(t,{type:'pet',id:petSel.value},`Выдан питомец игроку ${t}`);
+            };
+            document.getElementById('btn-take-pet').onclick=()=>{
+                const t=document.getElementById('gift-target-input').value;
+                sendAdminGift(t,{type:'takePet',id:petSel.value},`Забран питомец у игрока ${t}`);
+            };
+        }
+    };
+    // 4. Выдача и снятие предметов/эффектов/питомцев + защита прав мл. админов
+    const baseSendGift=sendAdminGift;
+    sendAdminGift=async function(targetNick,giftPayload,msgText){
+        if(adminRole==='junior'){
+            const st=document.getElementById('admin-status-msg');
+            const clean=(targetNick||'').trim();
+            if(giftPayload.type!=='coins' || !isLoggedIn || clean!==saveData.nickname || (giftPayload.amount||0)>500){
+                if(st){ st.style.color='#ef4444'; st.textContent='⛔ Мл. админ может выдавать только до 500 🪙 себе!'; }
+                return;
+            }
+        }
+        await baseSendGift(targetNick,giftPayload,msgText);
+        const clean=(targetNick||'').trim();
+        if(!clean || !['effect','takeEffect','pet','takePet'].includes(giftPayload.type)) return;
+        try{
+            const sKey=toSafeKey(clean);
+            const acc=await fetch(`${DB_URL}/accounts/${sKey}.json`).then(r=>r.json());
+            if(acc){
+                if(giftPayload.type==='effect'){
+                    acc.ownedEffects=acc.ownedEffects||['none'];
+                    if(!acc.ownedEffects.includes(giftPayload.id)) acc.ownedEffects.push(giftPayload.id);
+                    acc.equippedEffect=giftPayload.id;
+                }else if(giftPayload.type==='takeEffect' && giftPayload.id!=='none'){
+                    acc.ownedEffects=(acc.ownedEffects||['none']).filter(x=>x!==giftPayload.id);
+                    if(acc.equippedEffect===giftPayload.id) acc.equippedEffect='none';
+                }else if(giftPayload.type==='pet'){
+                    acc.ownedPets=acc.ownedPets||['none'];
+                    if(!acc.ownedPets.includes(giftPayload.id)) acc.ownedPets.push(giftPayload.id);
+                    acc.equippedPet=giftPayload.id;
+                }else if(giftPayload.type==='takePet' && giftPayload.id!=='none'){
+                    acc.ownedPets=(acc.ownedPets||['none']).filter(x=>x!==giftPayload.id);
+                    if(acc.equippedPet===giftPayload.id) acc.equippedPet='none';
+                }
+                await fetch(`${DB_URL}/accounts/${sKey}.json`,{method:'PUT',body:JSON.stringify(acc)});
+            }
+        }catch(e){}
+    };
+
+    setInterval(async()=>{
+        if(!isLoggedIn || isBanned || !saveData.nickname) return;
+        try{
+            const sKey=toSafeKey(saveData.nickname);
+            const gifts=await fetch(`${DB_URL}/gifts/${sKey}.json`).then(r=>r.json());
+            if(!gifts) return;
+            let changed=false;
+            for(const k in gifts){
+                const g=gifts[k];
+                if(!g || !['skin','acc','effect','takeEffect','pet','takePet'].includes(g.type)) continue;
+                await fetch(`${DB_URL}/gifts/${sKey}/${k}.json`,{method:'DELETE'});
+                ensureExtraSave();
+                if(g.type==='skin' && g.id){
+                    if(!saveData.ownedSkins.includes(g.id)) saveData.ownedSkins.push(g.id);
+                    saveData.equippedSkin=g.id; changed=true;
+                }else if(g.type==='acc' && g.id){
+                    if(!saveData.ownedAccs.includes(g.id)) saveData.ownedAccs.push(g.id);
+                    saveData.equippedAcc=g.id; changed=true;
+                }else if(g.type==='effect' && g.id){
+                    if(!saveData.ownedEffects.includes(g.id)) saveData.ownedEffects.push(g.id);
+                    saveData.equippedEffect=g.id; changed=true;
+                }else if(g.type==='takeEffect' && g.id && g.id!=='none'){
+                    saveData.ownedEffects=saveData.ownedEffects.filter(x=>x!==g.id);
+                    if(saveData.equippedEffect===g.id) saveData.equippedEffect='none';
+                    changed=true;
+                }else if(g.type==='pet' && g.id){
+                    if(!saveData.ownedPets.includes(g.id)) saveData.ownedPets.push(g.id);
+                    saveData.equippedPet=g.id; changed=true;
+                }else if(g.type==='takePet' && g.id && g.id!=='none'){
+                    saveData.ownedPets=saveData.ownedPets.filter(x=>x!==g.id);
+                    if(saveData.equippedPet===g.id) saveData.equippedPet='none';
+                    changed=true;
+                }
+            }
+            if(changed){
+                saveProgress(); SFX.win();
+                if(!shopScreen.classList.contains('hidden')) renderShop();
+            }
+        }catch(e){}
+    },450);
+
+    // 5. Реестр администрации (список видят ВСЕ админы, снимает/возвращает ТОЛЬКО cepeгa228)
+    function getStaffKey(){
+        const nick=(isLoggedIn&&saveData&&saveData.nickname)?saveData.nickname:('Гость_'+myDeviceId);
+        return toSafeKey(nick+'__'+myDeviceId);
+    }
+
+    async function checkStaffRevoked(){
+        if(isExactOwner()) return false;
+        try{
+            const checks=[fetch(`${DB_URL}/staffRevoked/dev_${myDeviceId}.json`).then(r=>r.json())];
+            if(isLoggedIn && saveData.nickname){
+                checks.push(fetch(`${DB_URL}/staffRevoked/nick_${toSafeKey(saveData.nickname)}.json`).then(r=>r.json()));
+            }
+            const res=await Promise.all(checks);
+            for(const info of res){
+                if(!info) continue;
+                if(info.until && info.until>0 && Date.now()>=info.until){
+                    fetch(`${DB_URL}/staffRevoked/dev_${myDeviceId}.json`,{method:'DELETE'}).catch(()=>{});
+                    if(isLoggedIn && saveData.nickname) fetch(`${DB_URL}/staffRevoked/nick_${toSafeKey(saveData.nickname)}.json`,{method:'DELETE'}).catch(()=>{});
+                    continue;
+                }
+                isAdminAuthed=false; adminRole='none';
+                const untilStr=(info.until && info.until>0)?formatExactDate(info.until):'Навсегда';
+                alert(`🚫 ВЫ СНЯТЫ С ДОЛЖНОСТИ АДМИНИСТРАТОРА!\n\n📌 Причина: ${info.reason||'Решение Главного Администратора'}\n⏳ Срок снятия: до ${untilStr}`);
+                return true;
+            }
+        }catch(e){}
+        return false;
+    }
+
+    async function logStaffEntry(role){
+        const nick=(isLoggedIn&&saveData&&saveData.nickname)?saveData.nickname:'Без входа в аккаунт';
+        const key=getStaffKey();
+        try{
+            await fetch(`${DB_URL}/staffRegistry/${key}.json`,{
+                method:'PUT',
+                body:JSON.stringify({
+                    key, nick, dev:myDeviceId, ip:myPublicIp||'',
+                    role: role==='main'?'ГЛ. АДМИН':'МЛ. АДМИН',
+                    lastLogin:Date.now()
+                })
+            });
+        }catch(e){}
+    }
+
+    const baseLogin=performLogin;
+    performLogin=async function(nickRaw,passRaw){
+        const n=nickRaw.trim(),p=passRaw.trim();
+        if(n===ADMIN_SECRET||p===ADMIN_SECRET||n===MODER_SECRET||p===MODER_SECRET){
+            if(await checkStaffRevoked()) return;
+            await baseLogin(nickRaw,passRaw);
+            if(isAdminAuthed) await logStaffEntry(adminRole);
+            return;
+        }
+        return baseLogin(nickRaw,passRaw);
+    };
+
+    const basePrompt=promptAdminAccess;
+    promptAdminAccess=async function(){
+        if(await checkStaffRevoked()) return;
+        const wasAuthed=isAdminAuthed;
+        basePrompt();
+        if(!wasAuthed && isAdminAuthed) await logStaffEntry(adminRole);
+    };
+    document.getElementById('btn-open-admin-direct').onclick=promptAdminAccess;
+    document.getElementById('hud-admin-btn').onclick=promptAdminAccess;
+
+    const giveCoinsBtn=document.getElementById('btn-give-coins');
+    if(giveCoinsBtn){
+        const baseGiveCoins=giveCoinsBtn.onclick;
+        giveCoinsBtn.onclick=async function(e){
+            if(adminRole==='junior'){
+                const st=document.getElementById('admin-status-msg');
+                const t=(document.getElementById('gift-target-input').value||'').trim();
+                const a=parseInt(document.getElementById('gift-coins-input').value,10);
+                if(!isLoggedIn||!saveData.nickname){st.style.color='#ef4444';st.textContent='⛔ Войдите в аккаунт!';return;}
+                if(t!==saveData.nickname){st.style.color='#ef4444';st.textContent=`⛔ Мл. админ выдает монеты ТОЛЬКО СЕБЕ (${saveData.nickname})!`;return;}
+                if(!(a>0)||a>500){st.style.color='#f59e0b';st.textContent='⚠️ Лимит мл. админа: до 500 🪙 в сутки!';return;}
+            }
+            if(baseGiveCoins) return baseGiveCoins.call(this,e);
+        };
+    }
+
+    const baseOpenAdmin=openAdminPanel;
+    openAdminPanel=async function(){
+        if(await checkStaffRevoked()) return;
+        await baseOpenAdmin();
+
+        const isJr=(adminRole==='junior');
+        const giftPanel=document.querySelector('#admin-screen .admin-gift-panel');
+        if(giftPanel){
+            giftPanel.querySelectorAll('.admin-add-row').forEach((r,idx)=>{
+                if(idx>0) r.classList.toggle('hidden',isJr);
+            });
+        }
+        const targetInp=document.getElementById('gift-target-input');
+        const coinsInp=document.getElementById('gift-coins-input');
+        if(isJr){
+            if(targetInp){ targetInp.value=isLoggedIn?saveData.nickname:''; targetInp.placeholder='Мл. админ: ТОЛЬКО СЕБЕ (до 500/сутки)'; }
+            if(coinsInp){ coinsInp.max='500'; if((parseInt(coinsInp.value,10)||0)>500) coinsInp.value='500'; }
+        }
+
+        const adminBox=document.querySelector('#admin-screen .admin-box');
+        if(!adminBox) return;
+
+        let staffWrap=document.getElementById('admin-staff-wrap');
+        if(!staffWrap){
+            staffWrap=document.createElement('div');
+            staffWrap.id='admin-staff-wrap';
+            staffWrap.style.cssText='display:flex;flex-direction:column;gap:4px;margin-top:4px;border-top:1px solid rgba(239,68,68,.35);padding-top:6px';
+            staffWrap.innerHTML=`
+                <div style="font-size:.76rem;font-weight:900;color:#ffd700;text-align:left">👮 СОСТАВ АДМИНИСТРАЦИИ:</div>
+                <div class="admin-list" id="admin-staff-list" style="max-height:95px">Загрузка...</div>
+            `;
+            adminBox.insertBefore(staffWrap,document.getElementById('btn-close-admin'));
+        }
+        // Список видят ВСЕ администраторы
+        staffWrap.classList.remove('hidden');
+
+        const staffListEl=document.getElementById('admin-staff-list');
+        staffListEl.innerHTML='Загрузка...';
+        try{
+            const [regData,revData]=await Promise.all([
+                fetch(`${DB_URL}/staffRegistry.json`).then(r=>r.json()),
+                fetch(`${DB_URL}/staffRevoked.json`).then(r=>r.json())
+            ]);
+            const entries=Object.values(regData||{}).filter(x=>x&&x.dev);
+            if(!entries.length){
+                staffListEl.innerHTML='<div style="color:#94a3b8;font-size:.72rem">Список пуст</div>';
+                return;
+            }
+            entries.sort((a,b)=>(b.lastLogin||0)-(a.lastLogin||0));
+            staffListEl.innerHTML='';
+            const nowTs=Date.now();
+
+            entries.forEach(st=>{
+                const revDev=(revData||{})['dev_'+st.dev];
+                const revNick=(st.nick && st.nick!=='Без входа в аккаунт')?(revData||{})['nick_'+toSafeKey(st.nick)]:null;
+                const activeRev=(revDev&&(!revDev.until||revDev.until>nowTs))?revDev:((revNick&&(!revNick.until||revNick.until>nowTs))?revNick:null);
+                const isTargetOwner=(st.nick===EXACT_OWNER);
+
+                const row=document.createElement('div');
+                row.className='admin-row'+(activeRev?' banned':'');
+                const roleColor=st.role==='ГЛ. АДМИН'?'#ef4444':'#38bdf8';
+                const statusBadge=activeRev
+                    ? `<span style="color:#ef4444;font-weight:800">[СНЯТ до ${activeRev.until>0?formatExactDate(activeRev.until):'Навсегда'} • ${activeRev.reason}]</span>`
+                    : `<span style="color:#00ff66;font-size:.68rem">● Активен</span>`;
+
+                row.innerHTML=`
+                    <div>
+                        <div><span style="background:${roleColor};color:#fff;padding:1px 5px;border-radius:4px;font-weight:900;font-size:.65rem;margin-right:4px">${st.role}</span><strong>${st.nick}</strong> ${statusBadge}</div>
+                        <div style="font-size:.65rem;color:#94a3b8">📱 Железо: ${st.dev} • 🕒 Вход: ${formatExactDate(st.lastLogin||nowTs)}</div>
+                    </div>
+                `;
+
+                // Кнопки снятия и возврата появляются ТОЛЬКО у cepeгa228
+                if(isExactOwner() && !isTargetOwner){
+                    const btn=document.createElement('button');
+                    btn.className=activeRev?'btn-unban':'btn-ban';
+                    btn.textContent=activeRev?'✅ ВЕРНУТЬ ДОСТУП':'❌ СНЯТЬ С ДОЛЖНОСТИ';
+                    btn.onclick=async()=>{
+                        if(activeRev){
+                            await fetch(`${DB_URL}/staffRevoked/dev_${st.dev}.json`,{method:'DELETE'});
+                            if(st.nick && st.nick!=='Без входа в аккаунт') await fetch(`${DB_URL}/staffRevoked/nick_${toSafeKey(st.nick)}.json`,{method:'DELETE'});
+                        }else{
+                            const selVal=document.getElementById('ban-duration-select').value;
+                            const reason=(document.getElementById('ban-reason-input').value||'').trim()||'Снятие с должности администратора';
+                            let untilTs=0;
+                            if(selVal==='custom'){
+                                const raw=document.getElementById('ban-custom-date').value;
+                                untilTs=raw?new Date(raw).getTime():0;
+                                if(!untilTs||untilTs<=nowTs){alert('Выбери дату и время окончания снятия в будущем!');return;}
+                            }else{
+                                const durMs=parseInt(selVal,10)||0;
+                                untilTs=durMs>0?(nowTs+durMs):0;
+                            }
+                            const payload=JSON.stringify({nick:st.nick,dev:st.dev,reason,until:untilTs,ts:nowTs});
+                            await fetch(`${DB_URL}/staffRevoked/dev_${st.dev}.json`,{method:'PUT',body:payload});
+                            if(st.nick && st.nick!=='Без входа в аккаунт') await fetch(`${DB_URL}/staffRevoked/nick_${toSafeKey(st.nick)}.json`,{method:'PUT',body:payload});
+                        }
+                        SFX.win();
+                        openAdminPanel();
+                    };
+                    row.appendChild(btn);
+                }
+                staffListEl.appendChild(row);
+            });
+        }catch(e){
+            staffListEl.innerHTML='<div style="color:#ef4444">Ошибка загрузки состава</div>';
+        }
+    };
+
+    setInterval(async()=>{
+        if(!isAdminAuthed) return;
+        if(await checkStaffRevoked()){
+            adminScreen.classList.add('hidden');
+            if(isLoggedIn) openMenu();
+            else{ hideAll(); authScreen.classList.remove('hidden'); }
+        }
+    },3000);
+})();
 
 updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
 </script>
 </body>
 </html>
+
 
