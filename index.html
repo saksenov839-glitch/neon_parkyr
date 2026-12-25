@@ -3699,7 +3699,7 @@ document.getElementById('tab-pets').onclick=()=>{shopTab='pets';renderShop();};
         }
     };
 
-    setInterval(async()=>{
+        setInterval(async()=>{
         if(!isAdminAuthed) return;
         if(await checkStaffRevoked()){
             adminScreen.classList.add('hidden');
@@ -3707,11 +3707,81 @@ document.getElementById('tab-pets').onclick=()=>{shopTab='pets';renderShop();};
             else{ hideAll(); authScreen.classList.remove('hidden'); }
         }
     },3000);
+
+    // 1. Фикс прокрутки админ-панели вверх и вниз, чтобы ничего не обрезалось сверху
+    const prevAdminOpenScroll = openAdminPanel;
+    openAdminPanel = async function(){
+        await prevAdminOpenScroll();
+        if(adminScreen){
+            adminScreen.style.justifyContent = 'flex-start';
+            adminScreen.style.overflowY = 'auto';
+            adminScreen.style.paddingTop = '10px';
+            adminScreen.style.paddingBottom = '14px';
+            adminScreen.scrollTop = 0;
+        }
+        const box = document.querySelector('#admin-screen .admin-box');
+        if(box){
+            box.style.maxHeight = 'none';
+            box.style.margin = '0 auto';
+        }
+        const pList = document.getElementById('admin-players-list');
+        if(pList) pList.style.maxHeight = '95px';
+        const sList = document.getElementById('admin-staff-list');
+        if(sList) sList.style.maxHeight = '80px';
+    };
+
+    // 2. Фикс 100% бана по железу и IP на телефонах и твинках
+    function getStableHardwareId(){
+        try{
+            const c=document.createElement('canvas'),cx=c.getContext('2d');
+            cx.textBaseline='top';cx.font='14px Arial';cx.fillStyle='#f60';cx.fillRect(10,1,62,20);
+            cx.fillStyle='#069';cx.fillText('NEON_HW_FP_2026',2,15);
+            let glInfo='';
+            try{const gl=c.getContext('webgl');if(gl){const dbg=gl.getExtension('WEBGL_debug_renderer_info');if(dbg)glInfo=gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL);}}catch(e){}
+            const w=Math.min(screen.width,screen.height),hSide=Math.max(screen.width,screen.height);
+            const raw=[navigator.platform,navigator.language,w+'x'+hSide,screen.colorDepth,navigator.hardwareConcurrency||0,navigator.deviceMemory||0,glInfo,c.toDataURL()].join('|');
+            let h=2166136261;
+            for(let i=0;i<raw.length;i++){h^=raw.charCodeAt(i);h=Math.imul(h,16777619);}
+            return 'HW-'+(h>>>0).toString(16).toUpperCase().padStart(8,'0');
+        }catch(e){return 'HW-UNKNOWN';}
+    }
+
+    const oldOrientHw = myDeviceId;
+    const stableHw = getStableHardwareId();
+    const savedAnchorHw = localStorage.getItem('neon_hw_anchor') || stableHw;
+    localStorage.setItem('neon_hw_anchor', savedAnchorHw);
+    myDeviceId = savedAnchorHw;
+
+    checkHwAndIpBan = async function(){
+        if(isBanned) return true;
+        if(isExactOwner()) return false;
+        try{
+            const hwList = Array.from(new Set([myDeviceId, stableHw, oldOrientHw].filter(x => x && x !== 'HW-UNKNOWN')));
+            const checks = hwList.map(hw => fetch(`${DB_URL}/hwBans/${hw}.json`).then(r=>r.json()));
+            if(myPublicIp && myPublicIp !== 'определяется...' && myPublicIp !== 'скрыт'){
+                checks.push(fetch(`${DB_URL}/ipBans/${myPublicIp.replace(/\./g,'_')}.json`).then(r=>r.json()));
+            }
+            const results = await Promise.all(checks);
+            for(const b of results){
+                if(!b) continue;
+                if(b.until && b.until > 0 && Date.now() >= b.until) continue;
+                triggerBanScreen((isLoggedIn && saveData.nickname) ? saveData.nickname : ('Устройство ('+myDeviceId+')'), b);
+                return true;
+            }
+        }catch(e){}
+        return false;
+    };
+
+    setInterval(()=>{
+        if(isLoggedIn && !isBanned && !isExactOwner()){
+            checkHwAndIpBan();
+        }
+    }, 2500);
+
+    checkHwAndIpBan();
 })();
 
 updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
 </script>
 </body>
 </html>
-
-
