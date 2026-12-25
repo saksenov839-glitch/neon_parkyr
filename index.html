@@ -4241,19 +4241,61 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         }
     }, 300);
 })();
-    // 10. НАКОПЛЕНИЕ МЯГКОГО СНЕГА ВО ВСЕХ 4 ЗАЛАХ ХАБА С КОЛЛИЗИЕЙ И ОЧИСТКОЙ РАЗ В 1.5 ЧАСА
+        // 10. СИНХРОННЫЙ СНЕГ ДО ВЕРХНЕЙ ПЛАТФОРМЫ КАЖДОГО ЗАЛА + КНОПКА ОЧИСТКИ В АДМИНКЕ
     const SNOW_RESET_MS = 90 * 60 * 1000; // 1.5 часа (90 минут)
-    let lastSnowSlot = Math.floor(Date.now() / SNOW_RESET_MS);
-    let snowAccumDepth = 0; // Высота снежного покрова (0..56 px)
+    let serverSnowStartTs = Date.now();
     let stuckSnowFrames = 0;
 
-    function getSnowLayerHeightAt(worldX) {
-        if (snowAccumDepth <= 0.5) return 0;
-        const wave = Math.sin(worldX * 0.0045) * 0.25 + Math.cos(worldX * 0.011) * 0.15 + 0.85;
-        return Math.max(0, snowAccumDepth * wave);
+    async function syncSnowStartTime(forceReset = false) {
+        try {
+            if (forceReset) {
+                const nowTs = Date.now();
+                serverSnowStartTs = nowTs;
+                await fetch(`${DB_URL}/serverSettings/snowStartTs.json`, {
+                    method: 'PUT',
+                    body: JSON.stringify(nowTs)
+                });
+                return;
+            }
+            const savedTs = await fetch(`${DB_URL}/serverSettings/snowStartTs.json`).then(r => r.json());
+            if (!savedTs || (Date.now() - savedTs) >= SNOW_RESET_MS) {
+                const nowTs = Date.now();
+                serverSnowStartTs = nowTs;
+                await fetch(`${DB_URL}/serverSettings/snowStartTs.json`, {
+                    method: 'PUT',
+                    body: JSON.stringify(nowTs)
+                });
+            } else {
+                serverSnowStartTs = savedTs;
+            }
+        } catch (e) {}
+    }
+    syncSnowStartTime(false);
+    setInterval(() => syncSnowStartTime(false), 15000);
+
+    function getMaxSnowForRoom(room) {
+        if (room === 1) return 230;
+        if (room === 2) return 325;
+        if (room === 3) return 260;
+        return 350;
     }
 
-    // Участки пола по залам Хаба (в 3-м зале учитываются и поверхность, и 3 яруса шахты без перекрытия спусков)
+    function getSnowProgress() {
+        const elapsed = Math.max(0, Date.now() - serverSnowStartTs);
+        if (elapsed >= SNOW_RESET_MS) {
+            syncSnowStartTime(true);
+            return 0;
+        }
+        const growTime = 85 * 60 * 1000;
+        return Math.min(1, elapsed / growTime);
+    }
+
+    function getSnowLayerHeightAt(worldX, maxDepth) {
+        if (maxDepth <= 0.5) return 0;
+        const wave = Math.sin(worldX * 0.0045) * 0.14 + Math.cos(worldX * 0.011) * 0.08 + 0.92;
+        return Math.max(0, Math.min(maxDepth + 12, maxDepth * wave));
+    }
+
     function getRoomSnowFloors(room) {
         if (room === 1) return [{ x1: 0, x2: 15500, y: 400 }];
         if (room === 2) return [{ x1: 0, x2: 15000, y: 400 }];
@@ -4267,60 +4309,93 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         return [{ x1: 0, x2: 16500, y: 400 }];
     }
 
+    function placePlayerAboveSnow() {
+        if (gameMode !== 'hub') return;
+        const maxD = getMaxSnowForRoom(hubRoom) * getSnowProgress();
+        if (maxD <= 1) return;
+        const footX = player.x + player.w / 2;
+        const floorObj = getRoomSnowFloors(hubRoom).find(f => footX >= f.x1 && footX <= f.x2 && Math.abs((player.y + player.h) - f.y) <= 400);
+        if (floorObj) {
+            const surfY = floorObj.y - getSnowLayerHeightAt(footX, maxD);
+            if (player.y + player.h > surfY) {
+                player.y = surfY - player.h - 2;
+                player.vy = 0;
+            }
+        }
+    }
+
+    const prevStartHubSnow = startHub;
+    startHub = function(roomNum = 1, keepSpec = false, spawnFromRight = false) {
+        prevStartHubSnow(roomNum, keepSpec, spawnFromRight);
+        placePlayerAboveSnow();
+    };
+
+    const prevDeathSnow = handleDeath;
+    handleDeath = function() {
+        prevDeathSnow();
+        if (gameMode === 'hub') placePlayerAboveSnow();
+    };
+
+    const prevAdminSnowBtn = openAdminPanel;
+    openAdminPanel = async function() {
+        await prevAdminSnowBtn();
+        const wlBox = document.getElementById('staff-wl-manager');
+        if (wlBox && isExactOwner() && !document.getElementById('btn-admin-clear-snow')) {
+            const snowBtn = document.createElement('button');
+            snowBtn.id = 'btn-admin-clear-snow';
+            snowBtn.className = 'btn-spec';
+            snowBtn.style.cssText = 'margin-top:4px;padding:6px 10px;font-size:.76rem;';
+            snowBtn.textContent = '🚜 УБРАТЬ ВЕСЬ СНЕГ В ХАБАХ (СБРОС НА 0%)';
+            snowBtn.onclick = async () => {
+                await syncSnowStartTime(true);
+                SFX.win();
+                alert('✅ Весь снег во всех 4 залах Хаба очищен до 0%! Новый 1.5-часовой цикл запущен.');
+            };
+            wlBox.appendChild(snowBtn);
+        }
+    };
+
     const prevSnowUpdate = update;
     update = function(now) {
         prevSnowUpdate(now);
         if (!gameRunning || gameMode !== 'hub' || spectateTargetId) return;
 
-        // 1. Сброс снега на всей карте каждые 1.5 часа
-        const curSlot = Math.floor(Date.now() / SNOW_RESET_MS);
-        if (curSlot !== lastSnowSlot) {
-            lastSnowSlot = curSlot;
-            snowAccumDepth = 0;
-            stuckSnowFrames = 0;
-            spawnParticles(player.x + 14, player.y + 20, '#ffffff', 35);
-            chatBubbles[saveData.nickname] = { text: '🚜 Карта очищена от снега (обновление раз в 1.5 часа)!', until: Date.now() + 4500 };
-        } else {
-            snowAccumDepth = Math.min(56, snowAccumDepth + 0.0105);
-        }
+        const prog = getSnowProgress();
+        const maxRoomDepth = getMaxSnowForRoom(hubRoom) * prog;
 
-        // 2. Коллизия мягкого снега и выталкивание сквозь сугроб при застревании
         if (!snowplow.driven && !activeCart && !activeCheats.fly && !activeCheats.noclip && player.jetpackTimer <= 0) {
             const footX = player.x + player.w / 2;
             const playerBottom = player.y + player.h;
             const floors = getRoomSnowFloors(hubRoom);
-            const floorObj = floors.find(f => footX >= f.x1 && footX <= f.x2 && Math.abs(playerBottom - f.y) <= 65);
+            const floorObj = floors.find(f => footX >= f.x1 && footX <= f.x2 && playerBottom <= f.y + 8 && playerBottom >= f.y - maxRoomDepth - 40);
 
-            if (floorObj) {
-                const depthHere = getSnowLayerHeightAt(footX);
-                if (depthHere > 2) {
-                    const snowSurfaceY = floorObj.y - depthHere;
+            if (floorObj && maxRoomDepth > 2) {
+                const depthHere = getSnowLayerHeightAt(footX, maxRoomDepth);
+                const snowSurfaceY = floorObj.y - depthHere;
 
-                    if (player.vy >= 0 && playerBottom >= snowSurfaceY && playerBottom <= floorObj.y + 4) {
-                        const sink = Math.min(10, depthHere * 0.22);
-                        player.y = snowSurfaceY + sink - player.h;
-                        player.vy = 0;
-                        player.grounded = true;
-                        player.jumpsLeft = 2;
-                        if (depthHere > 22) player.vx *= 0.88;
+                if (player.vy >= 0 && playerBottom >= snowSurfaceY && playerBottom <= floorObj.y + 6) {
+                    const sink = Math.min(12, depthHere * 0.14);
+                    player.y = snowSurfaceY + sink - player.h;
+                    player.vy = 0;
+                    player.grounded = true;
+                    player.jumpsLeft = 2;
+                    if (depthHere > 30) player.vx *= 0.88;
+                }
+
+                if (depthHere >= 35 && playerBottom > snowSurfaceY + 20) {
+                    stuckSnowFrames++;
+                    if (stuckSnowFrames > 40) {
+                        stuckSnowFrames = 0;
+                        player.y = snowSurfaceY - player.h - 4;
+                        player.vy = -6;
+                        player.grounded = false;
+                        SFX.jump();
+                        spawnParticles(footX, snowSurfaceY, '#ffffff', 30);
+                        spawnParticles(footX, snowSurfaceY + 10, '#bae6fd', 20);
+                        chatBubbles[saveData.nickname] = { text: '❄️ Выбрался сквозь глубокий снег!', until: Date.now() + 2500 };
                     }
-
-                    // Если сугроб стал слишком глубоким и игрок застрял — выбрасывает сквозь снег наверх
-                    if (depthHere >= 36 && playerBottom > snowSurfaceY + 18) {
-                        stuckSnowFrames++;
-                        if (stuckSnowFrames > 45) {
-                            stuckSnowFrames = 0;
-                            player.y = snowSurfaceY - player.h - 4;
-                            player.vy = -5.5;
-                            player.grounded = false;
-                            SFX.jump();
-                            spawnParticles(footX, snowSurfaceY, '#ffffff', 28);
-                            spawnParticles(footX, snowSurfaceY + 8, '#bae6fd', 18);
-                            chatBubbles[saveData.nickname] = { text: '❄️ Выбрался сквозь глубокий снег!', until: Date.now() + 2500 };
-                        }
-                    } else {
-                        stuckSnowFrames = Math.max(0, stuckSnowFrames - 2);
-                    }
+                } else {
+                    stuckSnowFrames = Math.max(0, stuckSnowFrames - 2);
                 }
             }
         }
@@ -4331,7 +4406,10 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         prevSnowDraw(now);
         if (!gameRunning || gameMode !== 'hub') return;
 
-        if (snowAccumDepth > 0.5) {
+        const prog = getSnowProgress();
+        const maxRoomDepth = getMaxSnowForRoom(hubRoom) * prog;
+
+        if (maxRoomDepth > 0.5) {
             ctx.save();
             ctx.translate(-cameraX, -cameraY);
 
@@ -4341,9 +4419,9 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
                 const endX = Math.min(fl.x2, cameraX + canvas.width + 80);
                 if (startX >= endX) continue;
 
-                const grad = ctx.createLinearGradient(0, fl.y - snowAccumDepth - 6, 0, fl.y + 2);
-                grad.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
-                grad.addColorStop(0.55, 'rgba(224, 242, 254, 0.86)');
+                const grad = ctx.createLinearGradient(0, fl.y - maxRoomDepth - 8, 0, fl.y + 2);
+                grad.addColorStop(0, 'rgba(255, 255, 255, 0.93)');
+                grad.addColorStop(0.5, 'rgba(224, 242, 254, 0.86)');
                 grad.addColorStop(1, 'rgba(125, 211, 252, 0.78)');
 
                 ctx.fillStyle = grad;
@@ -4352,31 +4430,30 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
                 for (let x = startX; x <= endX; x += 40) {
                     const nx = Math.min(endX, x + 40);
                     const mx = (x + nx) / 2;
-                    ctx.quadraticCurveTo(mx, fl.y - getSnowLayerHeightAt(mx), nx, fl.y - getSnowLayerHeightAt(nx));
+                    ctx.quadraticCurveTo(mx, fl.y - getSnowLayerHeightAt(mx, maxRoomDepth), nx, fl.y - getSnowLayerHeightAt(nx, maxRoomDepth));
                 }
                 ctx.lineTo(endX, fl.y + 2);
                 ctx.closePath();
                 ctx.fill();
 
-                ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.96)';
                 ctx.lineWidth = 2.5;
                 ctx.beginPath();
                 for (let x = startX; x <= endX; x += 40) {
                     const nx = Math.min(endX, x + 40);
                     const mx = (x + nx) / 2;
-                    if (x === startX) ctx.moveTo(x, fl.y - getSnowLayerHeightAt(x));
-                    ctx.quadraticCurveTo(mx, fl.y - getSnowLayerHeightAt(mx), nx, fl.y - getSnowLayerHeightAt(nx));
+                    if (x === startX) ctx.moveTo(x, fl.y - getSnowLayerHeightAt(x, maxRoomDepth));
+                    ctx.quadraticCurveTo(mx, fl.y - getSnowLayerHeightAt(mx, maxRoomDepth), nx, fl.y - getSnowLayerHeightAt(nx, maxRoomDepth));
                 }
                 ctx.stroke();
             }
             ctx.restore();
         }
 
-        // Индикатор снега и таймер до очистки (1.5 часа) во всех залах Хаба
-        const msLeft = SNOW_RESET_MS - (Date.now() % SNOW_RESET_MS);
+        const msLeft = Math.max(0, SNOW_RESET_MS - (Date.now() - serverSnowStartTs));
         const totMin = Math.floor(msLeft / 60000);
         const sec = Math.floor((msLeft % 60000) / 1000);
-        const pct = Math.min(100, Math.round((snowAccumDepth / 56) * 100));
+        const pct = Math.min(100, Math.round(prog * 100));
 
         ctx.save();
         ctx.fillStyle = 'rgba(6, 12, 24, 0.78)';
@@ -4386,7 +4463,8 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         ctx.textAlign = 'left';
         ctx.fillText(`❄️ Снег: ${pct}% • Уборка через ${totMin}:${sec < 10 ? '0' + sec : sec}`, 18, 23);
         ctx.restore();
-};
+    };
+
 </script>
 </body>
 </html>
