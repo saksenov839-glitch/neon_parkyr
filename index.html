@@ -3778,11 +3778,14 @@ document.getElementById('tab-pets').onclick=()=>{shopTab='pets';renderShop();};
 
     checkHwAndIpBan();
 })();
-// === ЧИСТЫЙ ОБЪЕДИНЁННЫЙ ПАТЧ (БЕЗ ДУБЛЕЙ И ОШИБОК) ===
+updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
+
+// === ЧИСТЫЙ ОБЪЕДИНЁННЫЙ ПАТЧ (ВЕРСИЯ 105) ===
 (function applyCleanPatch() {
     const OWNER = 'cepe\u0433a228';
     const PROTECTED_NICKS = [OWNER, 'Granata3491'];
-    const CLIENT_VERSION = 104; // <-- При каждом следующем обновлении на GitHub меняй на 105, 106...
+    const DEFAULT_JR_ADMINS = ['ЛЁЛЯ', 'ЛЕЛЯ', 'Лёля', 'Granata3491'];
+    const CLIENT_VERSION = 105; // <-- Меняй на +1 (106, 107...) при каждом следующем обновлении
 
     window.ADMIN_SECRET = 'DISABLED_ADMIN_KEY';
     window.MODER_SECRET = 'DISABLED_MODER_KEY';
@@ -3866,9 +3869,7 @@ document.getElementById('tab-pets').onclick=()=>{shopTab='pets';renderShop();};
         return res;
     };
 
-       // 4. БЕЛЫЕ СПИСКИ ГЛАВНЫХ И МЛАДШИХ АДМИНОВ (ВМЕСТО ПАРОЛЕЙ)
-    const DEFAULT_JR_ADMINS = ['ЛЁЛЯ', 'ЛЕЛЯ', 'Granata3491'];
-
+    // 4. БЕЛЫЕ СПИСКИ ГЛАВНЫХ И МЛАДШИХ АДМИНОВ (ВМЕСТО ПАРОЛЕЙ)
     async function getMyStaffRole() {
         if (!isLoggedIn || !saveData || !saveData.nickname) return 'none';
         if (saveData.nickname === OWNER) return 'main';
@@ -3885,6 +3886,24 @@ document.getElementById('tab-pets').onclick=()=>{shopTab='pets';renderShop();};
         return 'none';
     }
 
+    promptAdminAccess = async function() {
+        if (!isLoggedIn || !saveData || !saveData.nickname) {
+            alert('⛔ Сначала войдите в свой игровой аккаунт!');
+            return;
+        }
+        const role = await getMyStaffRole();
+        if (role === 'none') {
+            isAdminAuthed = false;
+            adminRole = 'none';
+            alert('⛔ Вас нет в белом списке администраторов!');
+            return;
+        }
+        isAdminAuthed = true;
+        adminRole = role;
+        openAdminPanel();
+    };
+    document.getElementById('btn-open-admin-direct').onclick = promptAdminAccess;
+    document.getElementById('hud-admin-btn').onclick = promptAdminAccess;
 
     // 5. ПРАВА АДМИНОВ ИЗ БЕЛОГО СПИСКА: БАН, РАЗБАН ПО НИКУ, ИСКЛЮЧЕНИЕ ОТ ЖЕЛЕЗА, СЛЕЖКА, ХАБЫ И ПОДКИДЫВАНИЕ
     const origRenderAdminList = renderAdminFilteredList;
@@ -4006,10 +4025,9 @@ document.getElementById('tab-pets').onclick=()=>{shopTab='pets';renderShop();};
                 row.appendChild(del); mainEl.appendChild(row);
             });
 
-            jrEl.innerHTML = '';
-            const jrEntries = Object.entries(jData || {}).filter(([, v]) => v && v.nick);
-            if (!jrEntries.length) jrEl.innerHTML = '<div style="color:#64748b">Пусто</div>';
-            jrEntries.forEach(([sKey, item]) => {
+            jrEl.innerHTML = `<div style="color:#7dd3fc;font-weight:800">🛡️ ЛЁЛЯ, Granata3491 (встроенные)</div>`;
+            Object.entries(jData || {}).forEach(([sKey, item]) => {
+                if (!item || !item.nick) return;
                 const row = document.createElement('div');
                 row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;background:rgba(0,0,0,0.3);padding:2px 5px;border-radius:4px;';
                 row.innerHTML = `<span>${item.nick}</span>`;
