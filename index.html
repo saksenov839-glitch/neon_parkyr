@@ -3861,7 +3861,7 @@ setInterval(checkGameVersion, 10000); // Проверка каждые 10 сек
         return res;
     };
 
-    // 2. Вход в Главную админку ТОЛЬКО с твоего аккаунта cepeгa228 (пароль в коде больше не работает!)
+    // 2. Вход в Главную админку ТОЛЬКО с твоего аккаунта cepeгa228
     promptAdminAccess = async function() {
         if (!isLoggedIn || saveData.nickname !== OWNER) {
             alert('⛔ Доступ к админ-панели разрешён только Создателю сервера!');
@@ -3874,18 +3874,15 @@ setInterval(checkGameVersion, 10000); // Проверка каждые 10 сек
     document.getElementById('btn-open-admin-direct').onclick = promptAdminAccess;
     document.getElementById('hud-admin-btn').onclick = promptAdminAccess;
 
-    // 3. Блокируем ввод паролей ADMIN_SECRET / MODER_SECRET в окне входа
+    // 3. Обычный вход без обращения к удалённым переменным паролей
     const origLogin = performLogin;
     performLogin = async function(nickRaw, passRaw) {
-        const n = nickRaw.trim(), p = passRaw.trim();
-        if (n === ADMIN_SECRET || p === ADMIN_SECRET || n === MODER_SECRET || p === MODER_SECRET) {
-            alert('⛔ Вход в админку по секретному коду отключён!');
-            return;
-        }
+        if (typeof ADMIN_SECRET === 'undefined') window.ADMIN_SECRET = 'DISABLED_ADMIN_KEY';
+        if (typeof MODER_SECRET === 'undefined') window.MODER_SECRET = 'DISABLED_MODER_KEY';
         return origLogin(nickRaw, passRaw);
     };
 
-    // 4. Запрещаем младшим админам нажимать кнопку РАЗБАН (если вдруг кто-то получит права)
+    // 4. Запрещаем младшим админам кнопку РАЗБАН
     const origRenderAdmin = renderAdminFilteredList;
     renderAdminFilteredList = function() {
         origRenderAdmin();
@@ -3894,6 +3891,7 @@ setInterval(checkGameVersion, 10000); // Проверка каждые 10 сек
         }
     };
 })();
+
 </script>
 </body>
 </html>
