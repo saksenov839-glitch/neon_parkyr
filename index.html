@@ -3778,124 +3778,53 @@ document.getElementById('tab-pets').onclick=()=>{shopTab='pets';renderShop();};
 
     checkHwAndIpBan();
 })();
-
-updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
-const CLIENT_VERSION = 103; // <-- МЕНЯЙ ЭТУ ЦИФРУ ПРИ КАЖДОМ ОБНОВЛЕНИИ (102, 103...)
-
-async function checkGameVersion() {
-    try {
-        const res = await fetch(`${DB_URL}/serverSettings/latestVersion.json`);
-        const serverVer = await res.json();
-
-        // Если на сервере версия меньше или ещё не записана — обновляем её автоматически
-        if (!serverVer || CLIENT_VERSION > serverVer) {
-            await fetch(`${DB_URL}/serverSettings/latestVersion.json`, {
-                method: 'PUT',
-                body: JSON.stringify(CLIENT_VERSION)
-            });
-            return;
-        }
-
-        // Если у игрока открыта старая версия из кэша — блокируем экран
-        if (CLIENT_VERSION < serverVer) {
-            gameRunning = false;
-            isLoggedIn = false;
-            let lock = document.getElementById('version-lock-screen');
-            if (!lock) {
-                lock = document.createElement('div');
-                lock.id = 'version-lock-screen';
-                lock.style.cssText = 'position:fixed;inset:0;background:rgba(5,5,12,0.98);z-index:999999;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;color:#fff;';
-                lock.innerHTML = `
-                    <h2 style="color:#00f3ff;font-size:1.6rem;margin-bottom:10px;text-shadow:0 0 15px #00f3ff">🚀 ВЫШЛО ОБНОВЛЕНИЕ ИГРЫ!</h2>
-                    <p style="color:#cbd5e1;max-width:420px;margin-bottom:18px;font-size:0.95rem">Ваша версия устарела. Дальнейший вход и игра невозможны без обновления страницы.</p>
-                    <button onclick="location.reload(true)" style="background:#00ff66;color:#05050a;border:none;padding:12px 24px;border-radius:10px;font-weight:900;font-size:1rem;cursor:pointer;box-shadow:0 0 20px rgba(0,255,102,0.6)">🔄 ОБНОВИТЬ СТРАНИЦУ</button>
-                `;
-                document.body.appendChild(lock);
-            }
-        }
-    } catch (e) {}
-}
-
-checkGameVersion();
-setInterval(checkGameVersion, 10000); // Проверка каждые 10 секунд прямо во время игры
-(function lockAdminSecurity() {
-    const OWNER = 'cepe\u0433a228';
-
-    // 1. Вход в Главную админку ТОЛЬКО с твоего аккаунта cepeгa228 (никаких паролей в коде!)
-    promptAdminAccess = async function() {
-        if (!isLoggedIn || saveData.nickname !== OWNER) {
-            alert('⛔ Доступ к админ-панели разрешён только Создателю сервера (cepeгa228)!');
-            return;
-        }
-        isAdminAuthed = true;
-        adminRole = 'main';
-        openAdminPanel();
-    };
-
-    document.getElementById('btn-open-admin-direct').onclick = promptAdminAccess;
-    document.getElementById('hud-admin-btn').onclick = promptAdminAccess;
-
-    // 2. Блокируем вход в админку через поле логина/пароля для всех, кроме тебя
-    const origLogin = performLogin;
-    performLogin = async function(nickRaw, passRaw) {
-        const n = nickRaw.trim(), p = passRaw.trim();
-        if (n === ADMIN_SECRET || p === ADMIN_SECRET || n === MODER_SECRET || p === MODER_SECRET) {
-            alert('⛔ Вход по секретному коду отключён. Войдите в аккаунт Создателя.');
-            return;
-        }
-        return origLogin(nickRaw, passRaw);
-    };
-})();
-(function lockBanAndAdmin() {
-    const OWNER = 'cepe\u0433a228';
-
-    // 1. Прячем кнопку "Сменить аккаунт" на экране бана от всех, кроме тебя
-    const origTriggerBan = triggerBanScreen;
-    triggerBanScreen = function(nick, banInfo = null) {
-        const res = origTriggerBan(nick, banInfo);
-        const switchBtn = document.getElementById('btn-ban-switch-acc');
-        if (switchBtn) {
-            const isMe = (nick === OWNER || (saveData && saveData.nickname === OWNER));
-            switchBtn.style.display = isMe ? 'inline-block' : 'none';
-        }
-        return res;
-    };
-
-    // 2. Вход в Главную админку ТОЛЬКО с твоего аккаунта cepeгa228
-    promptAdminAccess = async function() {
-        if (!isLoggedIn || saveData.nickname !== OWNER) {
-            alert('⛔ Доступ к админ-панели разрешён только Создателю сервера!');
-            return;
-        }
-        isAdminAuthed = true;
-        adminRole = 'main';
-        openAdminPanel();
-    };
-    document.getElementById('btn-open-admin-direct').onclick = promptAdminAccess;
-    document.getElementById('hud-admin-btn').onclick = promptAdminAccess;
-
-    // 3. Обычный вход без обращения к удалённым переменным паролей
-    const origLogin = performLogin;
-    performLogin = async function(nickRaw, passRaw) {
-        if (typeof ADMIN_SECRET === 'undefined') window.ADMIN_SECRET = 'DISABLED_ADMIN_KEY';
-        if (typeof MODER_SECRET === 'undefined') window.MODER_SECRET = 'DISABLED_MODER_KEY';
-        return origLogin(nickRaw, passRaw);
-    };
-
-    // 4. Запрещаем младшим админам кнопку РАЗБАН
-    const origRenderAdmin = renderAdminFilteredList;
-    renderAdminFilteredList = function() {
-        origRenderAdmin();
-        if (adminRole !== 'main') {
-            document.querySelectorAll('#admin-players-list .btn-unban').forEach(btn => btn.remove());
-        }
-    };
-})();
-(function addHardwareWhitelist() {
+// === ЧИСТЫЙ ОБЪЕДИНЁННЫЙ ПАТЧ (БЕЗ ДУБЛЕЙ И ОШИБОК) ===
+(function applyCleanPatch() {
     const OWNER = 'cepe\u0433a228';
     const PROTECTED_NICKS = [OWNER, 'Granata3491'];
+    const CLIENT_VERSION = 104; // <-- При каждом следующем обновлении на GitHub меняй на 105, 106...
 
-    // 1. Проверяем, защищён ли ник (встроенный список + белый список в Firebase)
+    window.ADMIN_SECRET = 'DISABLED_ADMIN_KEY';
+    window.MODER_SECRET = 'DISABLED_MODER_KEY';
+
+    function isExactOwner() {
+        return isLoggedIn && saveData && saveData.nickname === OWNER;
+    }
+
+    // 1. ПРИНУДИТЕЛЬНОЕ ОБНОВЛЕНИЕ СТАРЫХ ВКЛАДОК ПРИ ОБНОВЛЕНИИ НА GITHUB
+    async function checkGameVersion() {
+        try {
+            const res = await fetch(`${DB_URL}/serverSettings/latestVersion.json`);
+            const serverVer = await res.json();
+            if (!serverVer || CLIENT_VERSION > serverVer) {
+                await fetch(`${DB_URL}/serverSettings/latestVersion.json`, {
+                    method: 'PUT',
+                    body: JSON.stringify(CLIENT_VERSION)
+                });
+                return;
+            }
+            if (CLIENT_VERSION < serverVer) {
+                gameRunning = false;
+                isLoggedIn = false;
+                let lock = document.getElementById('version-lock-screen');
+                if (!lock) {
+                    lock = document.createElement('div');
+                    lock.id = 'version-lock-screen';
+                    lock.style.cssText = 'position:fixed;inset:0;background:rgba(5,5,12,0.98);z-index:999999;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;color:#fff;';
+                    lock.innerHTML = `
+                        <h2 style="color:#00f3ff;font-size:1.6rem;margin-bottom:10px;text-shadow:0 0 15px #00f3ff">🚀 ВЫШЛО ОБНОВЛЕНИЕ ИГРЫ!</h2>
+                        <p style="color:#cbd5e1;max-width:420px;margin-bottom:18px;font-size:0.95rem">Ваша версия устарела. Дальнейший вход и игра невозможны без обновления страницы.</p>
+                        <button onclick="location.href=location.pathname+'?v='+Date.now()" style="background:#00ff66;color:#05050a;border:none;padding:12px 24px;border-radius:10px;font-weight:900;font-size:1rem;cursor:pointer;box-shadow:0 0 20px rgba(0,255,102,0.6)">🔄 ОБНОВИТЬ СТРАНИЦУ</button>
+                    `;
+                    document.body.appendChild(lock);
+                }
+            }
+        } catch (e) {}
+    }
+    checkGameVersion();
+    setInterval(checkGameVersion, 10000);
+
+    // 2. БЕЛЫЙ СПИСОК ОТ БАНА ПО ЖЕЛЕЗУ И ЗАЩИТА GRANATA3491
     async function isNickWhitelisted(nick) {
         if (!nick) return false;
         if (PROTECTED_NICKS.includes(nick)) return true;
@@ -3907,20 +3836,15 @@ setInterval(checkGameVersion, 10000); // Проверка каждые 10 сек
         }
     }
 
-    // 2. Переопределяем проверку бана по железу/IP с учётом защиты Granata3491
     const origCheckHw = checkHwAndIpBan;
     checkHwAndIpBan = async function() {
         const currentNick = (isLoggedIn && saveData && saveData.nickname)
             ? saveData.nickname
             : (document.getElementById('auth-nick') ? document.getElementById('auth-nick').value.trim() : '');
-
-        if (await isNickWhitelisted(currentNick)) {
-            return false; // Granata3491 всегда проходит проверку, даже если устройство в бане!
-        }
+        if (await isNickWhitelisted(currentNick)) return false;
         return origCheckHw();
     };
 
-    // 3. Блокируем возможность забанить Granata3491 через админку (даже случайно)
     const origIssueBan = issueBanToPlayer;
     issueBanToPlayer = async function(nick, sKey) {
         if (PROTECTED_NICKS.includes((nick || '').trim())) {
@@ -3930,44 +3854,97 @@ setInterval(checkGameVersion, 10000); // Проверка каждые 10 сек
         return origIssueBan(nick, sKey);
     };
 
-    // 4. Кнопка "🛡️ ИСКЛЮЧЕНИЕ" для других игроков в админке
+    // 3. СКРЫВАЕМ КНОПКУ "СМЕНИТЬ АККАУНТ" НА ЭКРАНЕ БАНА ДЛЯ ВСЕХ, КРОМЕ ТЕБЯ
+    const origTriggerBan = triggerBanScreen;
+    triggerBanScreen = function(nick, banInfo = null) {
+        const res = origTriggerBan(nick, banInfo);
+        const switchBtn = document.getElementById('btn-ban-switch-acc');
+        if (switchBtn) {
+            const isMe = (nick === OWNER || (saveData && saveData.nickname === OWNER));
+            switchBtn.style.display = isMe ? 'inline-block' : 'none';
+        }
+        return res;
+    };
+
+       // 4. БЕЛЫЕ СПИСКИ ГЛАВНЫХ И МЛАДШИХ АДМИНОВ (ВМЕСТО ПАРОЛЕЙ)
+    const DEFAULT_JR_ADMINS = ['ЛЁЛЯ', 'ЛЕЛЯ', 'Granata3491'];
+
+    async function getMyStaffRole() {
+        if (!isLoggedIn || !saveData || !saveData.nickname) return 'none';
+        if (saveData.nickname === OWNER) return 'main';
+        if (DEFAULT_JR_ADMINS.includes(saveData.nickname)) return 'junior';
+        try {
+            const sKey = toSafeKey(saveData.nickname);
+            const [mainWl, jrWl] = await Promise.all([
+                fetch(`${DB_URL}/staffWhitelist/main/${sKey}.json`).then(r => r.json()),
+                fetch(`${DB_URL}/staffWhitelist/junior/${sKey}.json`).then(r => r.json())
+            ]);
+            if (mainWl) return 'main';
+            if (jrWl) return 'junior';
+        } catch (e) {}
+        return 'none';
+    }
+
+
+    // 5. ПРАВА АДМИНОВ ИЗ БЕЛОГО СПИСКА: БАН, РАЗБАН ПО НИКУ, ИСКЛЮЧЕНИЕ ОТ ЖЕЛЕЗА, СЛЕЖКА, ХАБЫ И ПОДКИДЫВАНИЕ
     const origRenderAdminList = renderAdminFilteredList;
     renderAdminFilteredList = function() {
+        const savedRole = adminRole;
+        if (adminRole === 'junior') adminRole = 'main';
         origRenderAdminList();
-        if (adminRole !== 'main') return;
+        adminRole = savedRole;
 
+        const isMe = isExactOwner();
         const rows = document.querySelectorAll('#admin-players-list .admin-row');
         rows.forEach(row => {
             const strongEl = row.querySelector('strong');
             if (!strongEl) return;
             const nick = strongEl.textContent.trim();
             const btnsBox = row.lastElementChild;
-            if (!btnsBox || btnsBox.querySelector('.btn-wl')) return;
+            if (!btnsBox) return;
 
-            const wlBtn = document.createElement('button');
-            wlBtn.className = 'btn-top btn-wl';
-            wlBtn.style.cssText = 'border-color:#38bdf8;color:#38bdf8;font-size:.68rem;padding:3px 6px';
-            wlBtn.textContent = '🛡️ ИСКЛЮЧЕНИЕ';
-            wlBtn.title = 'Разрешить этому нику обходить бан по железу/IP';
+            const unbanBtn = row.querySelector('.btn-unban');
+            if (unbanBtn && !isMe) {
+                unbanBtn.onclick = async () => {
+                    await fetch(`${DB_URL}/bans/${toSafeKey(nick)}.json`, { method: 'DELETE' });
+                    SFX.coin();
+                    openAdminPanel();
+                };
+            }
 
-            wlBtn.onclick = async () => {
-                const sKey = toSafeKey(nick);
-                await Promise.all([
-                    fetch(`${DB_URL}/bans/${sKey}.json`, { method: 'DELETE' }),
-                    fetch(`${DB_URL}/hwWhitelist/${sKey}.json`, { method: 'PUT', body: JSON.stringify(true) })
-                ]);
-                SFX.win();
-                alert(`✅ Игрок ${nick} добавлен в белый список!`);
-                openAdminPanel();
-            };
+            const hwBtn = Array.from(row.querySelectorAll('button')).find(b => b.textContent.includes('ПО ЖЕЛЕЗУ'));
+            if (hwBtn && adminRole !== 'main') hwBtn.remove();
 
-            btnsBox.appendChild(wlBtn);
+            if (isMe && !btnsBox.querySelector('.btn-wl')) {
+                const wlBtn = document.createElement('button');
+                wlBtn.className = 'btn-top btn-wl';
+                wlBtn.style.cssText = 'border-color:#38bdf8;color:#38bdf8;font-size:.68rem;padding:3px 6px';
+                wlBtn.textContent = '🛡️ ИСКЛЮЧЕНИЕ';
+                wlBtn.onclick = async () => {
+                    const sKey = toSafeKey(nick);
+                    await Promise.all([
+                        fetch(`${DB_URL}/bans/${sKey}.json`, { method: 'DELETE' }),
+                        fetch(`${DB_URL}/hwWhitelist/${sKey}.json`, { method: 'PUT', body: JSON.stringify(true) })
+                    ]);
+                    SFX.win();
+                    alert(`✅ Игрок ${nick} добавлен в белый список! Личный бан снят, а бан по железу для других аккаунтов остался.`);
+                    openAdminPanel();
+                };
+                btnsBox.appendChild(wlBtn);
+            }
         });
     };
-})();
-(function addAdminFullscreenExpand() {
-    let isAdminExpanded = false;
 
+    setInterval(() => {
+        const specTools = document.getElementById('spec-admin-tools');
+        if (specTools && spectateTargetId && isAdminAuthed) {
+            specTools.classList.remove('hidden');
+            specTools.style.display = 'inline-flex';
+        }
+    }, 200);
+
+    // 6. РАСШИРЕНИЕ АДМИНКИ НА ВЕСЬ ЭКРАН + УПРАВЛЕНИЕ БЕЛЫМИ СПИСКАМИ АДМИНОВ
+    let isAdminExpanded = false;
     function applyAdminExpandState() {
         const screenEl = document.getElementById('admin-screen');
         const boxEl = document.querySelector('#admin-screen .admin-box');
@@ -3979,32 +3956,87 @@ setInterval(checkGameVersion, 10000); // Проверка каждые 10 сек
         if (isAdminExpanded) {
             screenEl.style.cssText = 'position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;z-index:99999!important;background:rgba(6,8,16,0.99)!important;padding:12px!important;overflow-y:auto!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:flex-start!important;';
             boxEl.style.cssText = 'width:100%!important;max-width:1280px!important;min-height:calc(100dvh - 24px)!important;display:flex!important;flex-direction:column!important;gap:8px!important;margin:0 auto!important;';
-            if (pList) pList.style.maxHeight = '44vh';
-            if (sList) sList.style.maxHeight = '24vh';
-            if (toggleBtn) {
-                toggleBtn.textContent = '🗗 СВЕРНУТЬ ОКНО';
-                toggleBtn.style.borderColor = '#ffd700';
-                toggleBtn.style.color = '#ffd700';
-            }
+            if (pList) pList.style.maxHeight = '42vh';
+            if (sList) sList.style.maxHeight = '22vh';
+            if (toggleBtn) { toggleBtn.textContent = '🗗 СВЕРНУТЬ ОКНО'; toggleBtn.style.borderColor = '#ffd700'; toggleBtn.style.color = '#ffd700'; }
         } else {
             screenEl.style.cssText = 'justify-content:flex-start;overflow-y:auto;padding-top:10px;padding-bottom:14px;';
             boxEl.style.cssText = 'max-height:none;margin:0 auto;';
             if (pList) pList.style.maxHeight = '118px';
             if (sList) sList.style.maxHeight = '95px';
-            if (toggleBtn) {
-                toggleBtn.textContent = '⛶ НА ВЕСЬ ЭКРАН';
-                toggleBtn.style.borderColor = '#00f3ff';
-                toggleBtn.style.color = '#00f3ff';
-            }
+            if (toggleBtn) { toggleBtn.textContent = '⛶ НА ВЕСЬ ЭКРАН'; toggleBtn.style.borderColor = '#00f3ff'; toggleBtn.style.color = '#00f3ff'; }
         }
     }
 
-    // Встраиваем кнопку-квадратик расширения в заголовок админки
+    const origStartSpec = startSpectate;
+    startSpectate = function(targetP) {
+        if (isAdminExpanded) { isAdminExpanded = false; applyAdminExpandState(); }
+        return origStartSpec(targetP);
+    };
+
+    const closeBtn = document.getElementById('btn-close-admin');
+    if (closeBtn) {
+        const origClose = closeBtn.onclick;
+        closeBtn.onclick = function(e) {
+            isAdminExpanded = false;
+            applyAdminExpandState();
+            if (origClose) return origClose.call(this, e);
+        };
+    }
+
+    async function refreshStaffWlLists() {
+        const mainEl = document.getElementById('wl-main-list');
+        const jrEl = document.getElementById('wl-junior-list');
+        if (!mainEl || !jrEl) return;
+        try {
+            const [mData, jData] = await Promise.all([
+                fetch(`${DB_URL}/staffWhitelist/main.json`).then(r => r.json()),
+                fetch(`${DB_URL}/staffWhitelist/junior.json`).then(r => r.json())
+            ]);
+
+            mainEl.innerHTML = `<div style="color:#ffd700;font-weight:800">👑 ${OWNER} (Создатель)</div>`;
+            Object.entries(mData || {}).forEach(([sKey, item]) => {
+                if (!item || !item.nick) return;
+                const row = document.createElement('div');
+                row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;background:rgba(0,0,0,0.3);padding:2px 5px;border-radius:4px;';
+                row.innerHTML = `<span>${item.nick}</span>`;
+                const del = document.createElement('button');
+                del.className = 'btn-ban'; del.style.cssText = 'padding:1px 5px;font-size:.65rem'; del.textContent = '✖';
+                del.onclick = async () => { await fetch(`${DB_URL}/staffWhitelist/main/${sKey}.json`, { method: 'DELETE' }); SFX.die(); refreshStaffWlLists(); };
+                row.appendChild(del); mainEl.appendChild(row);
+            });
+
+            jrEl.innerHTML = '';
+            const jrEntries = Object.entries(jData || {}).filter(([, v]) => v && v.nick);
+            if (!jrEntries.length) jrEl.innerHTML = '<div style="color:#64748b">Пусто</div>';
+            jrEntries.forEach(([sKey, item]) => {
+                const row = document.createElement('div');
+                row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;background:rgba(0,0,0,0.3);padding:2px 5px;border-radius:4px;';
+                row.innerHTML = `<span>${item.nick}</span>`;
+                const del = document.createElement('button');
+                del.className = 'btn-ban'; del.style.cssText = 'padding:1px 5px;font-size:.65rem'; del.textContent = '✖';
+                del.onclick = async () => { await fetch(`${DB_URL}/staffWhitelist/junior/${sKey}.json`, { method: 'DELETE' }); SFX.die(); refreshStaffWlLists(); };
+                row.appendChild(del); jrEl.appendChild(row);
+            });
+        } catch (e) {}
+    }
+
     const origOpenAdmin = openAdminPanel;
     openAdminPanel = async function() {
+        const actualRole = await getMyStaffRole();
+        if (actualRole === 'none') {
+            isAdminAuthed = false; adminRole = 'none';
+            adminScreen.classList.add('hidden');
+            alert('⛔ Доступ в админ-панель закрыт!');
+            return;
+        }
+        adminRole = actualRole;
         await origOpenAdmin();
+
         const boxEl = document.querySelector('#admin-screen .admin-box');
-        const titleEl = boxEl ? boxEl.querySelector('h3') : null;
+        if (!boxEl) return;
+
+        const titleEl = boxEl.querySelector('h3');
         if (titleEl && !document.getElementById('btn-admin-expand')) {
             const headerRow = document.createElement('div');
             headerRow.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;';
@@ -4016,37 +4048,153 @@ setInterval(checkGameVersion, 10000); // Проверка каждые 10 сек
             expandBtn.className = 'btn-top';
             expandBtn.style.cssText = 'border-color:#00f3ff;color:#00f3ff;font-size:.76rem;padding:5px 10px;white-space:nowrap;';
             expandBtn.textContent = '⛶ НА ВЕСЬ ЭКРАН';
-            expandBtn.onclick = () => {
-                isAdminExpanded = !isAdminExpanded;
-                applyAdminExpandState();
-                SFX.coin();
-            };
+            expandBtn.onclick = () => { isAdminExpanded = !isAdminExpanded; applyAdminExpandState(); SFX.coin(); };
             headerRow.appendChild(expandBtn);
         }
+
+        let wlBox = document.getElementById('staff-wl-manager');
+        if (!wlBox) {
+            wlBox = document.createElement('div');
+            wlBox.id = 'staff-wl-manager';
+            wlBox.style.cssText = 'background:rgba(0,243,255,0.06);border:1.5px solid rgba(0,243,255,0.4);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;margin-top:4px;';
+            wlBox.innerHTML = `
+                <div style="font-size:.78rem;font-weight:900;color:#00f3ff;text-align:left">👑 БЕЛЫЙ СПИСОК АДМИНИСТРАЦИИ (ТОЛЬКО ДЛЯ СОЗДАТЕЛЯ):</div>
+                <div class="admin-add-row">
+                    <input type="text" id="staff-wl-nick" class="nick-input" placeholder="Впиши точный ник игрока...">
+                    <button class="btn-ban" id="btn-add-main-admin" style="background:#ef4444">+ ГЛ. АДМИН</button>
+                    <button class="btn-spec" id="btn-add-jr-admin">+ МЛ. АДМИН</button>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;text-align:left">
+                    <div style="background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.35);border-radius:7px;padding:5px">
+                        <div style="font-size:.7rem;font-weight:900;color:#fca5a5;margin-bottom:3px">🔥 ГЛАВНЫЕ АДМИНЫ:</div>
+                        <div id="wl-main-list" style="display:flex;flex-direction:column;gap:3px;max-height:75px;overflow-y:auto;font-size:.72rem"></div>
+                    </div>
+                    <div style="background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.35);border-radius:7px;padding:5px">
+                        <div style="font-size:.7rem;font-weight:900;color:#7dd3fc;margin-bottom:3px">🛡️ МЛАДШИЕ АДМИНЫ:</div>
+                        <div id="wl-junior-list" style="display:flex;flex-direction:column;gap:3px;max-height:75px;overflow-y:auto;font-size:.72rem"></div>
+                    </div>
+                </div>
+            `;
+            boxEl.insertBefore(wlBox, document.getElementById('btn-close-admin'));
+
+            async function addToStaffWl(roleType) {
+                if (!isExactOwner()) return;
+                const inp = document.getElementById('staff-wl-nick');
+                const nick = (inp.value || '').trim();
+                if (!nick || nick === OWNER) return;
+                const sKey = toSafeKey(nick);
+                const otherRole = roleType === 'main' ? 'junior' : 'main';
+                await Promise.all([
+                    fetch(`${DB_URL}/staffWhitelist/${otherRole}/${sKey}.json`, { method: 'DELETE' }),
+                    fetch(`${DB_URL}/staffWhitelist/${roleType}/${sKey}.json`, { method: 'PUT', body: JSON.stringify({ nick, addedAt: Date.now() }) })
+                ]);
+                inp.value = ''; SFX.win(); refreshStaffWlLists();
+            }
+            document.getElementById('btn-add-main-admin').onclick = () => addToStaffWl('main');
+            document.getElementById('btn-add-jr-admin').onclick = () => addToStaffWl('junior');
+        }
+
+        wlBox.classList.toggle('hidden', !isExactOwner());
+        if (isExactOwner()) refreshStaffWlLists();
         applyAdminExpandState();
     };
 
-    // При нажатии "👁️ СЛЕДИТЬ" автоматически сворачиваем админку, чтобы открылся экран слежки
-    const origStartSpec = startSpectate;
-    startSpectate = function(targetP) {
-        if (isAdminExpanded) {
-            isAdminExpanded = false;
-            applyAdminExpandState();
+    setInterval(async () => {
+        if (!isAdminAuthed || isExactOwner()) return;
+        const role = await getMyStaffRole();
+        if (role === 'none') {
+            isAdminAuthed = false; adminRole = 'none';
+            adminScreen.classList.add('hidden');
+            alert('⛔ Вас удалили из белого списка администраторов!');
         }
-        return origStartSpec(targetP);
+    }, 3000);
+
+    // 7. ОТОБРАЖЕНИЕ ПИТОМЦЕВ И ЭФФЕКТОВ У ВСЕХ ИГРОКОВ В МУЛЬТИПЛЕЕРЕ
+    const origFetch = window.fetch;
+    window.fetch = function(url, opts) {
+        if (typeof url === 'string' && url.includes(`/players/${myPlayerId}.json`) && opts && opts.method === 'PUT' && opts.body) {
+            try {
+                const payload = JSON.parse(opts.body);
+                payload.effect = (saveData && saveData.equippedEffect) || 'none';
+                payload.pet = (saveData && saveData.equippedPet) || 'none';
+                opts.body = JSON.stringify(payload);
+            } catch (e) {}
+        }
+        return origFetch.apply(this, arguments);
     };
 
-    // Сбрасываем расширение при закрытии админки
-    const closeBtn = document.getElementById('btn-close-admin');
-    if (closeBtn) {
-        const origClose = closeBtn.onclick;
-        closeBtn.onclick = function(e) {
-            isAdminExpanded = false;
-            applyAdminExpandState();
-            if (origClose) return origClose.call(this, e);
-        };
-    }
+    const remotePetPos = {};
+    const origDraw = draw;
+    draw = function(now) {
+        origDraw(now);
+        if (!gameRunning) return;
+
+        ctx.save();
+        ctx.translate(-cameraX, -cameraY);
+
+        for (let id in remotePlayers) {
+            const rp = remotePlayers[id];
+            const rw = 28, rh = rp.h || 46;
+            const cx = rp.rx + rw / 2, cy = rp.ry + rh / 2;
+
+            const ef = EFFECTS.find(e => e.id === rp.effect);
+            if (ef && ef.id !== 'none') {
+                if (ef.mode === 'aurora') {
+                    drawSoftGlow(ctx, cx, cy, 38, `hsl(${Math.floor(now / 6) % 360}, 100%, 55%)`, 0.65);
+                    const cols = ['#ff007f', '#ff6b00', '#facc15', '#00ff66', '#00f3ff', '#a855f7'];
+                    for (let i = 0; i < 18; i++) {
+                        const t = now / (210 + (i % 5) * 35) + i * 1.37;
+                        const px = cx + Math.sin(t) * 13 + Math.cos(t * 1.9 + i) * 5;
+                        const py = cy + Math.cos(t * 1.2) * 19 + Math.sin(t * 2.1) * 4;
+                        drawSoftGlow(ctx, px, py, 6, cols[(i + Math.floor(now / 140)) % cols.length], 0.9);
+                    }
+                } else if (ef.mode === 'spark') {
+                    drawSoftGlow(ctx, cx, cy, 34, ef.c1, 0.55);
+                    ctx.save();
+                    ctx.shadowBlur = 10; ctx.shadowColor = ef.c1;
+                    for (let b = 0; b < 7; b++) {
+                        ctx.strokeStyle = (b % 3 === 0) ? ef.c1 : '#ffffff';
+                        ctx.lineWidth = 1.1;
+                        ctx.beginPath();
+                        let lx = cx + (Math.random() - 0.5) * 24, ly = rp.ry + Math.random() * 14;
+                        ctx.moveTo(lx, ly);
+                        for (let s = 0; s < 3; s++) { lx += (Math.random() - 0.5) * 16; ly += 7; ctx.lineTo(lx, ly); }
+                        ctx.stroke();
+                    }
+                    ctx.restore();
+                } else {
+                    drawSoftGlow(ctx, cx, cy + 2, 36, ef.c1, 0.65);
+                    drawSoftGlow(ctx, cx, cy + 2, 22, ef.c2, 0.5);
+                    for (let i = 0; i < 6; i++) {
+                        const ang = (now / 280) + i * (Math.PI / 3);
+                        const px = cx + Math.cos(ang) * 19, py = cy + Math.sin(ang * 1.3) * 21;
+                        drawSoftGlow(ctx, px, py, 7, i % 2 === 0 ? ef.c1 : ef.c2, 0.9);
+                        ctx.fillStyle = i % 2 === 0 ? ef.c2 : '#ffffff';
+                        ctx.beginPath(); ctx.arc(px, py, 2.2, 0, Math.PI * 2); ctx.fill();
+                    }
+                }
+            }
+
+            const pet = PETS.find(p => p.id === rp.pet);
+            if (pet && pet.id !== 'none') {
+                const facing = rp.facing || 1;
+                const tx = rp.rx + (facing === 1 ? -18 : rw + 18);
+                const ty = rp.ry - 6 + Math.sin(now / 180) * 5;
+                if (!remotePetPos[id] || Math.hypot(tx - remotePetPos[id].x, ty - remotePetPos[id].y) > 300) {
+                    remotePetPos[id] = { x: tx, y: ty };
+                } else {
+                    remotePetPos[id].x += (tx - remotePetPos[id].x) * 0.14;
+                    remotePetPos[id].y += (ty - remotePetPos[id].y) * 0.14;
+                }
+                drawDetailedPet(ctx, remotePetPos[id].x, remotePetPos[id].y, pet.type, pet.c1, pet.c2, facing, now);
+            } else {
+                delete remotePetPos[id];
+            }
+        }
+        ctx.restore();
+    };
 })();
+
 </script>
 </body>
 </html>
