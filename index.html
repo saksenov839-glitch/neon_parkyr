@@ -4210,8 +4210,6 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
             }
         }
         ctx.restore();
-    };
-})();
     // 8. АВТОМАТИЧЕСКОЕ СНЯТИЕ СТАРЫХ БЛОКИРОВОК С ТЕХ, КТО В БЕЛОМ СПИСКЕ
     async function clearOldStaffRevokeForWhitelisted() {
         if (!isLoggedIn || !saveData || !saveData.nickname) return;
@@ -4233,6 +4231,8 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
     };
     document.getElementById('btn-open-admin-direct').onclick = promptAdminAccess;
     document.getElementById('hud-admin-btn').onclick = promptAdminAccess;
+    };
+})();
 </script>
 </body>
 </html>
