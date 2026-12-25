@@ -3965,6 +3965,88 @@ setInterval(checkGameVersion, 10000); // Проверка каждые 10 сек
         });
     };
 })();
+(function addAdminFullscreenExpand() {
+    let isAdminExpanded = false;
+
+    function applyAdminExpandState() {
+        const screenEl = document.getElementById('admin-screen');
+        const boxEl = document.querySelector('#admin-screen .admin-box');
+        const pList = document.getElementById('admin-players-list');
+        const sList = document.getElementById('admin-staff-list');
+        const toggleBtn = document.getElementById('btn-admin-expand');
+        if (!screenEl || !boxEl) return;
+
+        if (isAdminExpanded) {
+            screenEl.style.cssText = 'position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;z-index:99999!important;background:rgba(6,8,16,0.99)!important;padding:12px!important;overflow-y:auto!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:flex-start!important;';
+            boxEl.style.cssText = 'width:100%!important;max-width:1280px!important;min-height:calc(100dvh - 24px)!important;display:flex!important;flex-direction:column!important;gap:8px!important;margin:0 auto!important;';
+            if (pList) pList.style.maxHeight = '44vh';
+            if (sList) sList.style.maxHeight = '24vh';
+            if (toggleBtn) {
+                toggleBtn.textContent = '🗗 СВЕРНУТЬ ОКНО';
+                toggleBtn.style.borderColor = '#ffd700';
+                toggleBtn.style.color = '#ffd700';
+            }
+        } else {
+            screenEl.style.cssText = 'justify-content:flex-start;overflow-y:auto;padding-top:10px;padding-bottom:14px;';
+            boxEl.style.cssText = 'max-height:none;margin:0 auto;';
+            if (pList) pList.style.maxHeight = '118px';
+            if (sList) sList.style.maxHeight = '95px';
+            if (toggleBtn) {
+                toggleBtn.textContent = '⛶ НА ВЕСЬ ЭКРАН';
+                toggleBtn.style.borderColor = '#00f3ff';
+                toggleBtn.style.color = '#00f3ff';
+            }
+        }
+    }
+
+    // Встраиваем кнопку-квадратик расширения в заголовок админки
+    const origOpenAdmin = openAdminPanel;
+    openAdminPanel = async function() {
+        await origOpenAdmin();
+        const boxEl = document.querySelector('#admin-screen .admin-box');
+        const titleEl = boxEl ? boxEl.querySelector('h3') : null;
+        if (titleEl && !document.getElementById('btn-admin-expand')) {
+            const headerRow = document.createElement('div');
+            headerRow.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;';
+            titleEl.parentNode.insertBefore(headerRow, titleEl);
+            headerRow.appendChild(titleEl);
+
+            const expandBtn = document.createElement('button');
+            expandBtn.id = 'btn-admin-expand';
+            expandBtn.className = 'btn-top';
+            expandBtn.style.cssText = 'border-color:#00f3ff;color:#00f3ff;font-size:.76rem;padding:5px 10px;white-space:nowrap;';
+            expandBtn.textContent = '⛶ НА ВЕСЬ ЭКРАН';
+            expandBtn.onclick = () => {
+                isAdminExpanded = !isAdminExpanded;
+                applyAdminExpandState();
+                SFX.coin();
+            };
+            headerRow.appendChild(expandBtn);
+        }
+        applyAdminExpandState();
+    };
+
+    // При нажатии "👁️ СЛЕДИТЬ" автоматически сворачиваем админку, чтобы открылся экран слежки
+    const origStartSpec = startSpectate;
+    startSpectate = function(targetP) {
+        if (isAdminExpanded) {
+            isAdminExpanded = false;
+            applyAdminExpandState();
+        }
+        return origStartSpec(targetP);
+    };
+
+    // Сбрасываем расширение при закрытии админки
+    const closeBtn = document.getElementById('btn-close-admin');
+    if (closeBtn) {
+        const origClose = closeBtn.onclick;
+        closeBtn.onclick = function(e) {
+            isAdminExpanded = false;
+            applyAdminExpandState();
+            if (origClose) return origClose.call(this, e);
+        };
+    }
+})();
 </script>
 </body>
 </html>
