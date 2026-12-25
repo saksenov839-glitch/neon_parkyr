@@ -511,7 +511,7 @@ h1{font-size:1.35rem;letter-spacing:2px}
 <script>
 const DB_URL='https://'+'neon-parkyr-default-rtdb'+'.firebaseio.com';
 const ADMIN_SECRET='89312522013!BN';
-const MODER_SECRET='123456780990';
+const MODER_SECRET='ЗвездноеНебоЯркое';
 const OWNER_NICK='cepeгa228';
 let adminRole='none';
 const ADMIN_SKIN_IMG=new Image();
@@ -3782,6 +3782,44 @@ document.getElementById('tab-pets').onclick=()=>{shopTab='pets';renderShop();};
 })();
 
 updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
+const CLIENT_VERSION = 101; // <-- МЕНЯЙ ЭТУ ЦИФРУ ПРИ КАЖДОМ ОБНОВЛЕНИИ (102, 103...)
+
+async function checkGameVersion() {
+    try {
+        const res = await fetch(`${DB_URL}/serverSettings/latestVersion.json`);
+        const serverVer = await res.json();
+
+        // Если на сервере версия меньше или ещё не записана — обновляем её автоматически
+        if (!serverVer || CLIENT_VERSION > serverVer) {
+            await fetch(`${DB_URL}/serverSettings/latestVersion.json`, {
+                method: 'PUT',
+                body: JSON.stringify(CLIENT_VERSION)
+            });
+            return;
+        }
+
+        // Если у игрока открыта старая версия из кэша — блокируем экран
+        if (CLIENT_VERSION < serverVer) {
+            gameRunning = false;
+            isLoggedIn = false;
+            let lock = document.getElementById('version-lock-screen');
+            if (!lock) {
+                lock = document.createElement('div');
+                lock.id = 'version-lock-screen';
+                lock.style.cssText = 'position:fixed;inset:0;background:rgba(5,5,12,0.98);z-index:999999;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;color:#fff;';
+                lock.innerHTML = `
+                    <h2 style="color:#00f3ff;font-size:1.6rem;margin-bottom:10px;text-shadow:0 0 15px #00f3ff">🚀 ВЫШЛО ОБНОВЛЕНИЕ ИГРЫ!</h2>
+                    <p style="color:#cbd5e1;max-width:420px;margin-bottom:18px;font-size:0.95rem">Ваша версия устарела. Дальнейший вход и игра невозможны без обновления страницы.</p>
+                    <button onclick="location.reload(true)" style="background:#00ff66;color:#05050a;border:none;padding:12px 24px;border-radius:10px;font-weight:900;font-size:1rem;cursor:pointer;box-shadow:0 0 20px rgba(0,255,102,0.6)">🔄 ОБНОВИТЬ СТРАНИЦУ</button>
+                `;
+                document.body.appendChild(lock);
+            }
+        }
+    } catch (e) {}
+}
+
+checkGameVersion();
+setInterval(checkGameVersion, 10000); // Проверка каждые 10 секунд прямо во время игры
 </script>
 </body>
 </html>
