@@ -3190,6 +3190,76 @@ document.getElementById('tab-pets').onclick=()=>{shopTab='pets';renderShop();};
         }catch(e){}
     },450);
 })();
+// Жёсткое ограничение прав младшего администратора (только себе до 500 монет/сутки, без читов/скинов/аксов/эффектов/петов)
+(function enforceJuniorAdminLimits(){
+    const origOpenAdmin=openAdminPanel;
+    openAdminPanel=async function(){
+        await origOpenAdmin();
+        const isJr=(adminRole==='junior');
+        const giftPanel=document.querySelector('#admin-screen .admin-gift-panel');
+        if(giftPanel){
+            const rows=giftPanel.querySelectorAll('.admin-add-row');
+            // Скрываем все строки выдачи предметов и читов (оставляем только 0-ю строку с монетами)
+            rows.forEach((r,idx)=>{
+                if(idx>0) r.classList.toggle('hidden',isJr);
+            });
+        }
+        const targetInp=document.getElementById('gift-target-input');
+        const coinsInp=document.getElementById('gift-coins-input');
+        const takeBtn=document.getElementById('btn-take-coins');
+        if(takeBtn) takeBtn.classList.toggle('hidden',isJr);
+
+        if(isJr){
+            if(targetInp){
+                targetInp.value=isLoggedIn?saveData.nickname:'';
+                targetInp.placeholder='Мл. админ: выдача монет ТОЛЬКО СЕБЕ (до 500/сутки)';
+            }
+            if(coinsInp){
+                coinsInp.max='500';
+                if((parseInt(coinsInp.value,10)||0)>500) coinsInp.value='500';
+            }
+        }else if(targetInp){
+            targetInp.placeholder='Кому выдать / забрать (ник или жми ВЫБРАТЬ)';
+        }
+    };
+
+    // Перехватываем кнопку "+ МОНЕТЫ" для младшего админа: строго только себе и <= 500 в сутки
+    const giveCoinsBtn=document.getElementById('btn-give-coins');
+    if(giveCoinsBtn){
+        const baseGiveCoins=giveCoinsBtn.onclick;
+        giveCoinsBtn.onclick=async function(e){
+            if(adminRole==='junior'){
+                const st=document.getElementById('admin-status-msg');
+                const t=(document.getElementById('gift-target-input').value||'').trim();
+                const a=parseInt(document.getElementById('gift-coins-input').value,10);
+                if(!isLoggedIn||!saveData.nickname){
+                    st.style.color='#ef4444';st.textContent='⛔ Мл. админ должен сначала войти в свой игровой аккаунт!';return;
+                }
+                if(t!==saveData.nickname){
+                    st.style.color='#ef4444';st.textContent=`⛔ Мл. админ может выдавать монеты ТОЛЬКО СЕБЕ (${saveData.nickname})!`;return;
+                }
+                if(!(a>0)||a>500){
+                    st.style.color='#f59e0b';st.textContent='⚠️ Лимит мл. админа: от 1 до 500 🪙 в сутки!';return;
+                }
+            }
+            if(baseGiveCoins) return baseGiveCoins.call(this,e);
+        };
+    }
+
+    // Жёсткая программная блокировка выдачи любых вещей/читов/чужих монет от младшего админа
+    const baseSendGift=sendAdminGift;
+    sendAdminGift=async function(targetNick,giftPayload,msgText){
+        if(adminRole==='junior'){
+            const st=document.getElementById('admin-status-msg');
+            const clean=(targetNick||'').trim();
+            if(giftPayload.type!=='coins' || !isLoggedIn || clean!==saveData.nickname || (giftPayload.amount||0)>500){
+                if(st){ st.style.color='#ef4444'; st.textContent='⛔ Недостаточно прав! Мл. админ может выдавать только до 500 🪙 себе.'; }
+                return;
+            }
+        }
+        return baseSendGift(targetNick,giftPayload,msgText);
+    };
+})();
 
 updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
 </script>
