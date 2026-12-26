@@ -3780,12 +3780,12 @@ document.getElementById('tab-pets').onclick=()=>{shopTab='pets';renderShop();};
 })();
 updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
 
-// === ЧИСТЫЙ ОБЪЕДИНЁННЫЙ ПАТЧ (ВЕРСИЯ 105) ===
+// === ЧИСТЫЙ ИТОГОВЫЙ ПАТЧ БЕЗ СУГРОБОВ И ЛОПАТ (ВЕРСИЯ 115) ===
 (function applyCleanPatch() {
     const OWNER = 'cepe\u0433a228';
     const PROTECTED_NICKS = [OWNER, 'Granata3491'];
-    const DEFAULT_JR_ADMINS = ['ЛЁЛЯ', 'ЛЕЛЯ', 'Лёля', 'Granata3491'];
-    const CLIENT_VERSION = 109; // <-- Меняй на +1 (106, 107...) при каждом следующем обновлении
+    const DEFAULT_JR_ADMINS = ['лёля', 'леля', 'granata3491'];
+    const CLIENT_VERSION = 115; // <-- Меняй на +1 (116, 117...) при каждом следующем обновлении
 
     window.ADMIN_SECRET = 'DISABLED_ADMIN_KEY';
     window.MODER_SECRET = 'DISABLED_MODER_KEY';
@@ -3825,9 +3825,9 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         } catch (e) {}
     }
     checkGameVersion();
-    setInterval(checkGameVersion, 10000);
+    setInterval(checkGameVersion, 12000);
 
-    // 2. БЕЛЫЙ СПИСОК ОТ БАНА ПО ЖЕЛЕЗУ И ЗАЩИТА GRANATA3491
+    // 2. БЕЛЫЙ СПИСОК ОТ БАНА ПО ЖЕЛЕЗУ, ЗАЩИТА GRANATA3491 И БЛОКИРОВКА ТВИНКОВ
     async function isNickWhitelisted(nick) {
         if (!nick) return false;
         if (PROTECTED_NICKS.includes(nick)) return true;
@@ -3857,6 +3857,16 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         return origIssueBan(nick, sKey);
     };
 
+    const origLoginCheck = performLogin;
+    performLogin = async function(nickRaw, passRaw) {
+        const cleanNick = (nickRaw || '').trim();
+        if (!PROTECTED_NICKS.includes(cleanNick)) {
+            const deviceBlocked = await origCheckHw();
+            if (deviceBlocked) return;
+        }
+        return origLoginCheck(nickRaw, passRaw);
+    };
+
     // 3. СКРЫВАЕМ КНОПКУ "СМЕНИТЬ АККАУНТ" НА ЭКРАНЕ БАНА ДЛЯ ВСЕХ, КРОМЕ ТЕБЯ
     const origTriggerBan = triggerBanScreen;
     triggerBanScreen = function(nick, banInfo = null) {
@@ -3864,16 +3874,24 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         const switchBtn = document.getElementById('btn-ban-switch-acc');
         if (switchBtn) {
             const isMe = (nick === OWNER || (saveData && saveData.nickname === OWNER));
-            switchBtn.style.display = isMe ? 'inline-block' : 'none';
+            switchBtn.style.setProperty('display', isMe ? 'inline-block' : 'none', 'important');
         }
         return res;
     };
+
+    setInterval(() => {
+        const switchBtn = document.getElementById('btn-ban-switch-acc');
+        if (switchBtn) {
+            const isMe = isExactOwner() || (document.getElementById('banned-nick-label')?.textContent === OWNER);
+            switchBtn.style.setProperty('display', isMe ? 'inline-block' : 'none', 'important');
+        }
+    }, 500);
 
     // 4. БЕЛЫЕ СПИСКИ ГЛАВНЫХ И МЛАДШИХ АДМИНОВ (ВМЕСТО ПАРОЛЕЙ)
     async function getMyStaffRole() {
         if (!isLoggedIn || !saveData || !saveData.nickname) return 'none';
         if (saveData.nickname === OWNER) return 'main';
-        if (DEFAULT_JR_ADMINS.includes(saveData.nickname)) return 'junior';
+        if (DEFAULT_JR_ADMINS.includes(saveData.nickname.trim().toLowerCase())) return 'junior';
         try {
             const sKey = toSafeKey(saveData.nickname);
             const [mainWl, jrWl] = await Promise.all([
@@ -3886,11 +3904,25 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         return 'none';
     }
 
+    async function clearOldStaffRevokeForWhitelisted() {
+        if (!isLoggedIn || !saveData || !saveData.nickname) return;
+        const role = await getMyStaffRole();
+        if (role !== 'none') {
+            const sKey = toSafeKey(saveData.nickname);
+            await Promise.all([
+                fetch(`${DB_URL}/staffRevoked/dev_${myDeviceId}.json`, { method: 'DELETE' }),
+                fetch(`${DB_URL}/staffRevoked/nick_${sKey}.json`, { method: 'DELETE' })
+            ]).catch(() => {});
+        }
+    }
+    clearOldStaffRevokeForWhitelisted();
+
     promptAdminAccess = async function() {
         if (!isLoggedIn || !saveData || !saveData.nickname) {
             alert('⛔ Сначала войдите в свой игровой аккаунт!');
             return;
         }
+        await clearOldStaffRevokeForWhitelisted();
         const role = await getMyStaffRole();
         if (role === 'none') {
             isAdminAuthed = false;
@@ -3960,7 +3992,7 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
             specTools.classList.remove('hidden');
             specTools.style.display = 'inline-flex';
         }
-    }, 200);
+    }, 300);
 
     // 6. РАСШИРЕНИЕ АДМИНКИ НА ВЕСЬ ЭКРАН + УПРАВЛЕНИЕ БЕЛЫМИ СПИСКАМИ АДМИНОВ
     let isAdminExpanded = false;
@@ -4025,7 +4057,7 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
                 row.appendChild(del); mainEl.appendChild(row);
             });
 
-            jrEl.innerHTML = `<div style="color:#7dd3fc;font-weight:800">🛡️ ЛЁЛЯ, Granata3491 (встроенные)</div>`;
+            jrEl.innerHTML = `<div style="color:#7dd3fc;font-weight:800">🛡️ Лёля, Granata3491 (встроенные)</div>`;
             Object.entries(jData || {}).forEach(([sKey, item]) => {
                 if (!item || !item.nick) return;
                 const row = document.createElement('div');
@@ -4125,7 +4157,7 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
             adminScreen.classList.add('hidden');
             alert('⛔ Вас удалили из белого списка администраторов!');
         }
-    }, 3000);
+    }, 4000);
 
     // 7. ОТОБРАЖЕНИЕ ПИТОМЦЕВ И ЭФФЕКТОВ У ВСЕХ ИГРОКОВ В МУЛЬТИПЛЕЕРЕ
     const origFetch = window.fetch;
@@ -4160,7 +4192,7 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
                 if (ef.mode === 'aurora') {
                     drawSoftGlow(ctx, cx, cy, 38, `hsl(${Math.floor(now / 6) % 360}, 100%, 55%)`, 0.65);
                     const cols = ['#ff007f', '#ff6b00', '#facc15', '#00ff66', '#00f3ff', '#a855f7'];
-                    for (let i = 0; i < 18; i++) {
+                    for (let i = 0; i < 12; i++) {
                         const t = now / (210 + (i % 5) * 35) + i * 1.37;
                         const px = cx + Math.sin(t) * 13 + Math.cos(t * 1.9 + i) * 5;
                         const py = cy + Math.cos(t * 1.2) * 19 + Math.sin(t * 2.1) * 4;
@@ -4169,8 +4201,7 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
                 } else if (ef.mode === 'spark') {
                     drawSoftGlow(ctx, cx, cy, 34, ef.c1, 0.55);
                     ctx.save();
-                    ctx.shadowBlur = 10; ctx.shadowColor = ef.c1;
-                    for (let b = 0; b < 7; b++) {
+                    for (let b = 0; b < 5; b++) {
                         ctx.strokeStyle = (b % 3 === 0) ? ef.c1 : '#ffffff';
                         ctx.lineWidth = 1.1;
                         ctx.beginPath();
@@ -4210,481 +4241,9 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
             }
         }
         ctx.restore();
-       };
-    // 8. АВТОМАТИЧЕСКОЕ СНЯТИЕ СТАРЫХ БЛОКИРОВОК С ТЕХ, КТО В БЕЛОМ СПИСКЕ
-    async function clearOldStaffRevokeForWhitelisted() {
-        if (!isLoggedIn || !saveData || !saveData.nickname) return;
-        const role = await getMyStaffRole();
-        if (role !== 'none') {
-            const sKey = toSafeKey(saveData.nickname);
-            await Promise.all([
-                fetch(`${DB_URL}/staffRevoked/dev_${myDeviceId}.json`, { method: 'DELETE' }),
-                fetch(`${DB_URL}/staffRevoked/nick_${sKey}.json`, { method: 'DELETE' })
-            ]).catch(() => {});
-        }
-    }
-    clearOldStaffRevokeForWhitelisted();
-
-    const prevPromptAdmin = promptAdminAccess;
-    promptAdminAccess = async function() {
-        await clearOldStaffRevokeForWhitelisted();
-        return prevPromptAdmin();
-    };
-    document.getElementById('btn-open-admin-direct').onclick = promptAdminAccess;
-    document.getElementById('hud-admin-btn').onclick = promptAdminAccess;
-    // 9. ГАРАНТИРОВАННОЕ СКРЫТИЕ КНОПКИ "СМЕНИТЬ АККАУНТ" НА ЭКРАНЕ БАНА ОТ ВСЕХ, КРОМЕ ТЕБЯ
-    setInterval(() => {
-        const switchBtn = document.getElementById('btn-ban-switch-acc');
-        if (switchBtn) {
-            const isMe = isExactOwner() || (document.getElementById('banned-nick-label')?.textContent === OWNER);
-            switchBtn.style.setProperty('display', isMe ? 'inline-block' : 'none', 'important');
-        }
-    }, 300);
-})();
-            // 10. СИНХРОННЫЙ СНЕГ + ЛОПАТА ДЛЯ ПРОКАПЫВАНИЯ ТУННЕЛЕЙ [B] + ДОРОЖКИ СНЕГОУБОРЩИКОМ
-    const SNOW_RESET_MS = 90 * 60 * 1000; // 1.5 часа (90 минут)
-    let serverSnowStartTs = Date.now();
-    let lastSnowSlot = Math.floor(Date.now() / SNOW_RESET_MS);
-    let stuckSnowFrames = 0;
-
-    // Карта прокопанных участков снега (ключ: зал_ярус_сектор -> глубина выемки в px)
-    let dugSnowMap = {};
-    let shovelSwingTimer = 0;
-
-    async function syncSnowStartTime(forceReset = false) {
-        try {
-            if (forceReset) {
-                const nowTs = Date.now();
-                serverSnowStartTs = nowTs;
-                dugSnowMap = {};
-                await fetch(`${DB_URL}/serverSettings/snowStartTs.json`, {
-                    method: 'PUT',
-                    body: JSON.stringify(nowTs)
-                });
-                return;
-            }
-            const savedTs = await fetch(`${DB_URL}/serverSettings/snowStartTs.json`).then(r => r.json());
-            if (!savedTs || (Date.now() - savedTs) >= SNOW_RESET_MS) {
-                const nowTs = Date.now();
-                serverSnowStartTs = nowTs;
-                dugSnowMap = {};
-                await fetch(`${DB_URL}/serverSettings/snowStartTs.json`, {
-                    method: 'PUT',
-                    body: JSON.stringify(nowTs)
-                });
-            } else {
-                if (serverSnowStartTs !== savedTs) dugSnowMap = {};
-                serverSnowStartTs = savedTs;
-            }
-        } catch (e) {}
-    }
-    syncSnowStartTime(false);
-    setInterval(() => syncSnowStartTime(false), 15000);
-
-    function getMaxSnowForRoom(room) {
-        if (room === 1) return 230;
-        if (room === 2) return 325;
-        if (room === 3) return 260;
-        return 350;
-    }
-
-    function getSnowProgress() {
-        const elapsed = Math.max(0, Date.now() - serverSnowStartTs);
-        if (elapsed >= SNOW_RESET_MS) {
-            syncSnowStartTime(true);
-            return 0;
-        }
-        const growTime = 85 * 60 * 1000;
-        return Math.min(1, elapsed / growTime);
-    }
-
-    function getRoomSnowFloors(room) {
-        if (room === 1) return [{ id: 'r1', x1: 0, x2: 15500, y: 400 }];
-        if (room === 2) return [{ id: 'r2', x1: 0, x2: 15000, y: 400 }];
-        if (room === 3) return [
-            { id: 'r3_a', x1: 0, x2: 1450, y: 400 },
-            { id: 'r3_b', x1: 14550, x2: 16000, y: 400 },
-            { id: 'r3_1', x1: 1250, x2: 14750, y: 780 },
-            { id: 'r3_2', x1: 1800, x2: 14200, y: 1120 },
-            { id: 'r3_3', x1: 2400, x2: 13600, y: 1460 }
-        ];
-        return [{ id: 'r4', x1: 0, x2: 16500, y: 400 }];
-    }
-
-    // Параметры снега в точке worldX:
-    // rawH — полная высота сугроба от земли
-    // tunnelH — высота прорытого туннеля от земли вверх (0 если туннеля нет)
-    // openPit — насколько сугроб срыт сверху вниз (открытая яма)
-    function getSnowProfileAt(worldX, maxDepth, floorId = 'r1') {
-        if (maxDepth <= 0.5) return { rawH: 0, tunnelH: 0, openPit: 0 };
-        const wave = Math.sin(worldX * 0.0045) * 0.14 + Math.cos(worldX * 0.011) * 0.08 + 0.92;
-        const rawH = Math.max(0, Math.min(maxDepth + 12, maxDepth * wave));
-        const cell = Math.floor(worldX / 24);
-        const rec = dugSnowMap[`${floorId}_${cell}`];
-        if (!rec) return { rawH, tunnelH: 0, openPit: 0 };
-        if (typeof rec === 'number') return { rawH, tunnelH: 0, openPit: rec };
-        return {
-            rawH,
-            tunnelH: rec.tunnel || 0,
-            openPit: rec.pit || 0
-        };
-    }
-
-    function getSnowLayerHeightAt(worldX, maxDepth, floorId = 'r1') {
-        const p = getSnowProfileAt(worldX, maxDepth, floorId);
-        return Math.max(0, p.rawH - p.openPit);
-    }
-
-    // Узкая лопата: копает аккуратный вертикальный лаз вниз или горизонтальный туннель под снегом
-    function digSnowWithShovel() {
-        if (gameMode !== 'hub' || !gameRunning || spectateTargetId || snowplow.driven || activeCart) return;
-        shovelSwingTimer = 14;
-        SFX.slide();
-
-        const maxD = getMaxSnowForRoom(hubRoom) * getSnowProgress();
-        const footX = player.x + player.w / 2;
-        const targetX = footX + player.facing * 18;
-        const floors = getRoomSnowFloors(hubRoom);
-        const floorObj = floors.find(f => targetX >= f.x1 && targetX <= f.x2 && Math.abs((player.y + player.h) - f.y) <= 420);
-
-        spawnParticles(targetX, player.y + player.h - 10, '#ffffff', 12);
-        spawnParticles(targetX, player.y + player.h - 4, '#bae6fd', 8);
-
-        if (!floorObj || maxD <= 2) return;
-
-        const cell = Math.floor(targetX / 24);
-        const key = `${floorObj.id}_${cell}`;
-        const prev = (typeof dugSnowMap[key] === 'object') ? dugSnowMap[key] : { pit: dugSnowMap[key] || 0, tunnel: 0 };
-
-        const prof = getSnowProfileAt(targetX, maxD, floorObj.id);
-        const playerBottom = player.y + player.h;
-        const distFromFloor = floorObj.y - playerBottom;
-
-        // Если игрок уже глубоко внизу у земли (внутри сугроба) и копает вбок — роем настоящий подземный ТУННЕЛЬ с потолком!
-        if (prof.rawH > 72 && distFromFloor < 45 && prev.pit < prof.rawH - 55) {
-            prev.tunnel = Math.max(prev.tunnel, 56);
-        } else {
-            // Иначе копаем узкий колодец/спуск вниз шириной всего в 1-2 ячейки (~36 px)
-            prev.pit = Math.min(420, prev.pit + 28);
-            const sideKey = `${floorObj.id}_${cell + player.facing}`;
-            const sidePrev = (typeof dugSnowMap[sideKey] === 'object') ? dugSnowMap[sideKey] : { pit: dugSnowMap[sideKey] || 0, tunnel: 0 };
-            sidePrev.pit = Math.min(420, sidePrev.pit + 18);
-            dugSnowMap[sideKey] = sidePrev;
-        }
-        dugSnowMap[key] = prev;
-    }
-
-    window.addEventListener('keydown', e => {
-        const a = document.activeElement;
-        if (a && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName)) return;
-        if (e.code === 'KeyB') {
-            e.preventDefault();
-            digSnowWithShovel();
-        }
-    });
-
-    (function addShovelHudBtn() {
-        const hudL = document.querySelector('.hud-left');
-        if (hudL && !document.getElementById('btn-dig-snow')) {
-            const b = document.createElement('button');
-            b.id = 'btn-dig-snow';
-            b.className = 'btn-top';
-            b.style.cssText = 'border-color:#bae6fd;color:#e0f2fe;background:rgba(56,189,248,0.18);font-weight:900;';
-            b.textContent = '🪏 КОПАТЬ [B]';
-            b.onclick = digSnowWithShovel;
-            hudL.appendChild(b);
-        }
-    })();
-
-    function placePlayerAboveSnow() {
-        if (gameMode !== 'hub') return;
-        const maxD = getMaxSnowForRoom(hubRoom) * getSnowProgress();
-        if (maxD <= 1) return;
-        const footX = player.x + player.w / 2;
-        const floorObj = getRoomSnowFloors(hubRoom).find(f => footX >= f.x1 && footX <= f.x2 && Math.abs((player.y + player.h) - f.y) <= 400);
-        if (floorObj) {
-            const surfY = floorObj.y - getSnowLayerHeightAt(footX, maxD, floorObj.id);
-            if (player.y + player.h > surfY) {
-                player.y = surfY - player.h - 2;
-                player.vy = 0;
-            }
-        }
-    }
-
-    const prevStartHubSnow = startHub;
-    startHub = function(roomNum = 1, keepSpec = false, spawnFromRight = false) {
-        prevStartHubSnow(roomNum, keepSpec, spawnFromRight);
-        placePlayerAboveSnow();
     };
 
-    const prevDeathSnow = handleDeath;
-    handleDeath = function() {
-        prevDeathSnow();
-        if (gameMode === 'hub') placePlayerAboveSnow();
-    };
-
-    const prevAdminSnowBtn = openAdminPanel;
-    openAdminPanel = async function() {
-        await prevAdminSnowBtn();
-        const wlBox = document.getElementById('staff-wl-manager');
-        if (wlBox && isExactOwner() && !document.getElementById('btn-admin-clear-snow')) {
-            const snowBtn = document.createElement('button');
-            snowBtn.id = 'btn-admin-clear-snow';
-            snowBtn.className = 'btn-spec';
-            snowBtn.style.cssText = 'margin-top:4px;padding:6px 10px;font-size:.76rem;';
-            snowBtn.textContent = '🚜 УБРАТЬ ВЕСЬ СНЕГ В ХАБАХ (СБРОС НА 0%)';
-            snowBtn.onclick = async () => {
-                await syncSnowStartTime(true);
-                SFX.win();
-                alert('✅ Весь снег во всех 4 залах Хаба очищен до 0%!');
-            };
-            wlBox.appendChild(snowBtn);
-        }
-    };
-
-    const prevSnowUpdate = update;
-    update = function(now) {
-        prevSnowUpdate(now);
-        if (shovelSwingTimer > 0) shovelSwingTimer--;
-        if (!gameRunning || gameMode !== 'hub' || spectateTargetId) return;
-
-        const curSlot = Math.floor(Date.now() / SNOW_RESET_MS);
-        if (curSlot !== lastSnowSlot) {
-            lastSnowSlot = curSlot;
-            dugSnowMap = {};
-            stuckSnowFrames = 0;
-        } else {
-            // Постепенное заметание ям и туннелей падающим снегом (~2.5 минуты)
-            for (const k in dugSnowMap) {
-                const rec = dugSnowMap[k];
-                if (typeof rec === 'object') {
-                    if (rec.pit > 0) rec.pit = Math.max(0, rec.pit - 0.03);
-                    if (rec.tunnel > 0) rec.tunnel = Math.max(0, rec.tunnel - 0.025);
-                    if (rec.pit <= 0 && rec.tunnel <= 0) delete dugSnowMap[k];
-                } else if (rec > 0) {
-                    dugSnowMap[k] = Math.max(0, rec - 0.03);
-                    if (dugSnowMap[k] === 0) delete dugSnowMap[k];
-                }
-            }
-        }
-
-        const prog = getSnowProgress();
-        const maxRoomDepth = getMaxSnowForRoom(hubRoom) * prog;
-
-        // Снегоуборщик пробивает ТУННЕЛЬ высотой 68 px по земле (оставляя снежный потолок сверху, если сугроб высокий!)
-        if (hubRoom === 1 && snowplow.driven && maxRoomDepth > 1) {
-            const plowLeft = Math.floor((snowplow.x - 10) / 24);
-            const plowRight = Math.floor((snowplow.x + snowplow.w + 10) / 24);
-            for (let c = plowLeft; c <= plowRight; c++) {
-                const key = `r1_${c}`;
-                const prev = (typeof dugSnowMap[key] === 'object') ? dugSnowMap[key] : { pit: dugSnowMap[key] || 0, tunnel: 0 };
-                prev.tunnel = Math.max(prev.tunnel, 68);
-                dugSnowMap[key] = prev;
-            }
-            if (Math.abs(snowplow.vx) > 0.8 && Math.random() < 0.65) {
-                const bladeX = player.facing === 1 ? snowplow.x + snowplow.w + 6 : snowplow.x - 6;
-                spawnParticles(bladeX, 382, '#ffffff', 3);
-            }
-        }
-
-        // Коллизия с сугробом и потолком туннеля
-        if (!snowplow.driven && !activeCart && !activeCheats.fly && !activeCheats.noclip && player.jetpackTimer <= 0) {
-            const footX = player.x + player.w / 2;
-            const playerBottom = player.y + player.h;
-            const floors = getRoomSnowFloors(hubRoom);
-            const floorObj = floors.find(f => footX >= f.x1 && footX <= f.x2 && playerBottom <= f.y + 8 && playerBottom >= f.y - maxRoomDepth - 40);
-
-            if (floorObj && maxRoomDepth > 2) {
-                const prof = getSnowProfileAt(footX, maxRoomDepth, floorObj.id);
-                const topSurfaceY = floorObj.y - Math.max(0, prof.rawH - prof.openPit);
-                const tunnelCeilingY = floorObj.y - prof.tunnelH;
-
-                // Проверяем, находится ли игрок внутри прорытого подземного туннеля
-                const inTunnel = prof.tunnelH >= 48 && playerBottom > tunnelCeilingY - 6;
-
-                if (inTunnel) {
-                    // Внутри туннеля игрок бежит по земле (y = floorObj.y), а снежный свод служит потолком
-                    if (player.vy < 0 && player.y < tunnelCeilingY) {
-                        player.y = tunnelCeilingY;
-                        player.vy = 0;
-                    }
-                    stuckSnowFrames = 0;
-                } else {
-                    const depthHere = Math.max(0, prof.rawH - prof.openPit);
-                    if (depthHere > 3 && player.vy >= 0 && playerBottom >= topSurfaceY && playerBottom <= floorObj.y + 6) {
-                        const sink = Math.min(10, depthHere * 0.14);
-                        player.y = topSurfaceY + sink - player.h;
-                        player.vy = 0;
-                        player.grounded = true;
-                        player.jumpsLeft = 2;
-                        if (depthHere > 30) player.vx *= 0.88;
-                    }
-
-                    if (depthHere >= 38 && playerBottom > topSurfaceY + 24 && shovelSwingTimer === 0) {
-                        stuckSnowFrames++;
-                        if (stuckSnowFrames > 55) {
-                            stuckSnowFrames = 0;
-                            player.y = topSurfaceY - player.h - 4;
-                            player.vy = -6;
-                            player.grounded = false;
-                            SFX.jump();
-                            spawnParticles(footX, topSurfaceY, '#ffffff', 25);
-                        }
-                    } else {
-                        stuckSnowFrames = Math.max(0, stuckSnowFrames - 2);
-                    }
-                }
-            }
-        }
-    };
-
-    const prevSnowDraw = draw;
-    draw = function(now) {
-        prevSnowDraw(now);
-        if (!gameRunning || gameMode !== 'hub') return;
-
-        const prog = getSnowProgress();
-        const maxRoomDepth = getMaxSnowForRoom(hubRoom) * prog;
-
-        ctx.save();
-        ctx.translate(-cameraX, -cameraY);
-
-        // Лопата в руке персонажа
-        if (!spectateTargetId && !snowplow.driven && !activeCart) {
-            ctx.save();
-            const handX = player.x + (player.facing === 1 ? player.w - 2 : 2);
-            const handY = player.y + 24;
-            ctx.translate(handX, handY);
-            if (player.facing === -1) ctx.scale(-1, 1);
-            const swingAng = shovelSwingTimer > 0 ? Math.sin((14 - shovelSwingTimer) * 0.45) * 1.35 : 0.35;
-            ctx.rotate(swingAng);
-            ctx.strokeStyle = '#d97706';
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.moveTo(0, -14);
-            ctx.lineTo(0, 14);
-            ctx.stroke();
-            ctx.fillStyle = '#38bdf8';
-            ctx.strokeStyle = '#ffffff';
-            ctx.lineWidth = 1.2;
-            ctx.beginPath();
-            ctx.roundRect ? ctx.roundRect(-5, 12, 10, 11, 2) : ctx.rect(-5, 12, 10, 11);
-            ctx.fill();
-            ctx.stroke();
-            ctx.restore();
-        }
-
-        // Отрисовка сугробов с ЧИСТЫМИ ПРОЗРАЧНЫМИ ТУННЕЛЯМИ (сквозь них виден фон и персонаж!)
-        if (maxRoomDepth > 0.5) {
-            const floors = getRoomSnowFloors(hubRoom);
-            for (const fl of floors) {
-                const startX = Math.max(fl.x1, Math.floor(cameraX / 24) * 24 - 24);
-                const endX = Math.min(fl.x2, cameraX + canvas.width + 48);
-                if (startX >= endX) continue;
-
-                ctx.save();
-                // Вырезаем из области рисования снега прорытые подземные туннели (even-odd clip)
-                ctx.beginPath();
-                ctx.rect(startX - 10, fl.y - 450, endX - startX + 20, 460);
-                for (let x = startX; x < endX; x += 24) {
-                    const prof = getSnowProfileAt(x + 12, maxRoomDepth, fl.id);
-                    const curTopH = Math.max(0, prof.rawH - prof.openPit);
-                    if (prof.tunnelH > 4 && curTopH > 10) {
-                        const cutH = Math.min(prof.tunnelH, curTopH);
-                        // Противоположный обход прямоугольника вырезает прозрачное окно в снегу
-                        ctx.moveTo(x - 1, fl.y + 4);
-                        ctx.lineTo(x - 1, fl.y - cutH);
-                        ctx.lineTo(x + 25, fl.y - cutH);
-                        ctx.lineTo(x + 25, fl.y + 4);
-                        ctx.closePath();
-                    }
-                }
-                ctx.clip('evenodd');
-
-                const grad = ctx.createLinearGradient(0, fl.y - maxRoomDepth - 8, 0, fl.y + 2);
-                grad.addColorStop(0, 'rgba(255, 255, 255, 0.94)');
-                grad.addColorStop(0.5, 'rgba(224, 242, 254, 0.88)');
-                grad.addColorStop(1, 'rgba(125, 211, 252, 0.80)');
-
-                ctx.fillStyle = grad;
-                ctx.beginPath();
-                ctx.moveTo(startX, fl.y + 2);
-                for (let x = startX; x <= endX; x += 24) {
-                    const nx = Math.min(endX, x + 24);
-                    const mx = (x + nx) / 2;
-                    ctx.quadraticCurveTo(
-                        mx, fl.y - getSnowLayerHeightAt(mx, maxRoomDepth, fl.id),
-                        nx, fl.y - getSnowLayerHeightAt(nx, maxRoomDepth, fl.id)
-                    );
-                }
-                ctx.lineTo(endX, fl.y + 2);
-                ctx.closePath();
-                ctx.fill();
-
-                // Верхняя светящаяся кромка сугроба
-                ctx.strokeStyle = 'rgba(255, 255, 255, 0.96)';
-                ctx.lineWidth = 2.5;
-                ctx.beginPath();
-                for (let x = startX; x <= endX; x += 24) {
-                    const nx = Math.min(endX, x + 24);
-                    const mx = (x + nx) / 2;
-                    if (x === startX) ctx.moveTo(x, fl.y - getSnowLayerHeightAt(x, maxRoomDepth, fl.id));
-                    ctx.quadraticCurveTo(
-                        mx, fl.y - getSnowLayerHeightAt(mx, maxRoomDepth, fl.id),
-                        nx, fl.y - getSnowLayerHeightAt(nx, maxRoomDepth, fl.id)
-                    );
-                }
-                ctx.stroke();
-                ctx.restore();
-
-                // Тонкая ледяная каёмка свода туннеля сверху
-                for (let x = startX; x < endX; x += 24) {
-                    const prof = getSnowProfileAt(x + 12, maxRoomDepth, fl.id);
-                    const curTopH = Math.max(0, prof.rawH - prof.openPit);
-                    if (prof.tunnelH > 4 && curTopH > prof.tunnelH + 6) {
-                        ctx.strokeStyle = 'rgba(186, 230, 253, 0.9)';
-                        ctx.lineWidth = 2;
-                        ctx.beginPath();
-                        ctx.moveTo(x, fl.y - prof.tunnelH);
-                        ctx.lineTo(x + 24, fl.y - prof.tunnelH);
-                        ctx.stroke();
-                    }
-                }
-            }
-        }
-        ctx.restore();
-
-                // Индикатор снега и подсказка про лопату
-        const msLeft = Math.max(0, SNOW_RESET_MS - (Date.now() - serverSnowStartTs));
-        const totMin = Math.floor(msLeft / 60000);
-        const sec = Math.floor((msLeft % 60000) / 1000);
-        const pct = Math.min(100, Math.round(prog * 100));
-
-        ctx.save();
-        ctx.fillStyle = 'rgba(6, 12, 24, 0.78)';
-        ctx.fillRect(10, 8, 325, 22);
-        ctx.font = 'bold 11px sans-serif';
-        ctx.fillStyle = '#bae6fd';
-        ctx.textAlign = 'left';
-        ctx.fillText(`❄️ Снег: ${pct}% • Уборка: ${totMin}:${sec < 10 ? '0' + sec : sec} • 🪏 [B] Копать`, 18, 23);
-        ctx.restore();
-    };
-
-    // 11. ЖЁСТКАЯ БЛОКИРОВКА ВСЕХ АККАУНТОВ И НОВЫХ ТВИНКОВ НА ЗАБАНЕННОМ УСТРОЙСТВЕ (КРОМЕ GRANATA3491)
-    const PROTECTED_NICKS = ['cepe\u0433a228', 'Granata3491'];
-    const origLoginCheck = performLogin;
-    performLogin = async function(nickRaw, passRaw) {
-        const cleanNick = (nickRaw || '').trim();
-        if (!PROTECTED_NICKS.includes(cleanNick)) {
-            const deviceBlocked = await checkHwAndIpBan();
-            if (deviceBlocked) {
-                return;
-            }
-        }
-        return origLoginCheck(nickRaw, passRaw);
-    };
-
-    // 12. ИСПРАВЛЕНИЕ НЕПРОХОДИМЫХ УРОВНЕЙ (60–100) И НАДЁЖНЫЙ ФИНИШ
+    // 8. ИСПРАВЛЕНИЕ НЕПРОХОДИМЫХ УРОВНЕЙ (60–100) И НАДЁЖНЫЙ ФИНИШ
     const origBuildLevel = buildLevelData;
     buildLevelData = function(lvl) {
         const data = origBuildLevel(lvl);
@@ -4712,6 +4271,7 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         }
         return data;
     };
+})();
 </script>
 </body>
 </html>
