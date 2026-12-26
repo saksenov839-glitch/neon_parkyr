@@ -4311,18 +4311,31 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         return [{ id: 'r4', x1: 0, x2: 16500, y: 400 }];
     }
 
-    // Итоговая высота сугроба в точке worldX с учётом прокопанных ям и дорожек снегоуборщика
-    function getSnowLayerHeightAt(worldX, maxDepth, floorId = 'r1') {
-        if (maxDepth <= 0.5) return 0;
+    // Параметры снега в точке worldX:
+    // rawH — полная высота сугроба от земли
+    // tunnelH — высота прорытого туннеля от земли вверх (0 если туннеля нет)
+    // openPit — насколько сугроб срыт сверху вниз (открытая яма)
+    function getSnowProfileAt(worldX, maxDepth, floorId = 'r1') {
+        if (maxDepth <= 0.5) return { rawH: 0, tunnelH: 0, openPit: 0 };
         const wave = Math.sin(worldX * 0.0045) * 0.14 + Math.cos(worldX * 0.011) * 0.08 + 0.92;
         const rawH = Math.max(0, Math.min(maxDepth + 12, maxDepth * wave));
-        const cell = Math.floor(worldX / 28);
-        const key = `${floorId}_${cell}`;
-        const dug = dugSnowMap[key] || 0;
-        return Math.max(0, rawH - dug);
+        const cell = Math.floor(worldX / 24);
+        const rec = dugSnowMap[`${floorId}_${cell}`];
+        if (!rec) return { rawH, tunnelH: 0, openPit: 0 };
+        if (typeof rec === 'number') return { rawH, tunnelH: 0, openPit: rec };
+        return {
+            rawH,
+            tunnelH: rec.tunnel || 0,
+            openPit: rec.pit || 0
+        };
     }
 
-    // Копание лопатой (вперёд и вниз под ноги, чтобы прорыть проход к земле или технике)
+    function getSnowLayerHeightAt(worldX, maxDepth, floorId = 'r1') {
+        const p = getSnowProfileAt(worldX, maxDepth, floorId);
+        return Math.max(0, p.rawH - p.openPit);
+    }
+
+    // Узкая лопата: копает аккуратный вертикальный лаз вниз или горизонтальный туннель под снегом
     function digSnowWithShovel() {
         if (gameMode !== 'hub' || !gameRunning || spectateTargetId || snowplow.driven || activeCart) return;
         shovelSwingTimer = 14;
@@ -4330,26 +4343,37 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
 
         const maxD = getMaxSnowForRoom(hubRoom) * getSnowProgress();
         const footX = player.x + player.w / 2;
-        const targetX = footX + player.facing * 22;
+        const targetX = footX + player.facing * 18;
         const floors = getRoomSnowFloors(hubRoom);
         const floorObj = floors.find(f => targetX >= f.x1 && targetX <= f.x2 && Math.abs((player.y + player.h) - f.y) <= 420);
 
-        spawnParticles(targetX, player.y + player.h - 6, '#ffffff', 16);
-        spawnParticles(targetX, player.y + player.h - 2, '#bae6fd', 10);
+        spawnParticles(targetX, player.y + player.h - 10, '#ffffff', 12);
+        spawnParticles(targetX, player.y + player.h - 4, '#bae6fd', 8);
 
         if (!floorObj || maxD <= 2) return;
 
-        // Прокапываем 5 секторов вокруг и впереди игрока (ширина ~140 px), чтобы можно было свободно спускаться вниз
-        const centerCell = Math.floor(targetX / 28);
-        for (let dc = -2; dc <= 2; dc++) {
-            const cIdx = centerCell + dc;
-            const key = `${floorObj.id}_${cIdx}`;
-            const digPower = dc === 0 ? 48 : (Math.abs(dc) === 1 ? 42 : 30);
-            dugSnowMap[key] = Math.min(420, (dugSnowMap[key] || 0) + digPower);
+        const cell = Math.floor(targetX / 24);
+        const key = `${floorObj.id}_${cell}`;
+        const prev = (typeof dugSnowMap[key] === 'object') ? dugSnowMap[key] : { pit: dugSnowMap[key] || 0, tunnel: 0 };
+
+        const prof = getSnowProfileAt(targetX, maxD, floorObj.id);
+        const playerBottom = player.y + player.h;
+        const distFromFloor = floorObj.y - playerBottom;
+
+        // Если игрок уже глубоко внизу у земли (внутри сугроба) и копает вбок — роем настоящий подземный ТУННЕЛЬ с потолком!
+        if (prof.rawH > 72 && distFromFloor < 45 && prev.pit < prof.rawH - 55) {
+            prev.tunnel = Math.max(prev.tunnel, 56);
+        } else {
+            // Иначе копаем узкий колодец/спуск вниз шириной всего в 1-2 ячейки (~36 px)
+            prev.pit = Math.min(420, prev.pit + 28);
+            const sideKey = `${floorObj.id}_${cell + player.facing}`;
+            const sidePrev = (typeof dugSnowMap[sideKey] === 'object') ? dugSnowMap[sideKey] : { pit: dugSnowMap[sideKey] || 0, tunnel: 0 };
+            sidePrev.pit = Math.min(420, sidePrev.pit + 18);
+            dugSnowMap[sideKey] = sidePrev;
         }
+        dugSnowMap[key] = prev;
     }
 
-    // Клавиша [B] и кнопка на экране для копания лопатой
     window.addEventListener('keydown', e => {
         const a = document.activeElement;
         if (a && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName)) return;
@@ -4418,7 +4442,7 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         }
     };
 
-        const prevSnowUpdate = update;
+    const prevSnowUpdate = update;
     update = function(now) {
         prevSnowUpdate(now);
         if (shovelSwingTimer > 0) shovelSwingTimer--;
@@ -4430,10 +4454,15 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
             dugSnowMap = {};
             stuckSnowFrames = 0;
         } else {
-            // Постепенное заметание прокопанных ям и дорожек падающим снегом (~2 минуты)
+            // Постепенное заметание ям и туннелей падающим снегом (~2.5 минуты)
             for (const k in dugSnowMap) {
-                if (dugSnowMap[k] > 0) {
-                    dugSnowMap[k] = Math.max(0, dugSnowMap[k] - 0.035);
+                const rec = dugSnowMap[k];
+                if (typeof rec === 'object') {
+                    if (rec.pit > 0) rec.pit = Math.max(0, rec.pit - 0.03);
+                    if (rec.tunnel > 0) rec.tunnel = Math.max(0, rec.tunnel - 0.025);
+                    if (rec.pit <= 0 && rec.tunnel <= 0) delete dugSnowMap[k];
+                } else if (rec > 0) {
+                    dugSnowMap[k] = Math.max(0, rec - 0.03);
                     if (dugSnowMap[k] === 0) delete dugSnowMap[k];
                 }
             }
@@ -4442,12 +4471,15 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         const prog = getSnowProgress();
         const maxRoomDepth = getMaxSnowForRoom(hubRoom) * prog;
 
-        // Если игрок едет на снегоуборщике — машина срезает весь снег на своём пути
+        // Снегоуборщик пробивает ТУННЕЛЬ высотой 68 px по земле (оставляя снежный потолок сверху, если сугроб высокий!)
         if (hubRoom === 1 && snowplow.driven && maxRoomDepth > 1) {
-            const plowLeft = Math.floor((snowplow.x - 16) / 28);
-            const plowRight = Math.floor((snowplow.x + snowplow.w + 16) / 28);
+            const plowLeft = Math.floor((snowplow.x - 10) / 24);
+            const plowRight = Math.floor((snowplow.x + snowplow.w + 10) / 24);
             for (let c = plowLeft; c <= plowRight; c++) {
-                dugSnowMap[`r1_${c}`] = 420;
+                const key = `r1_${c}`;
+                const prev = (typeof dugSnowMap[key] === 'object') ? dugSnowMap[key] : { pit: dugSnowMap[key] || 0, tunnel: 0 };
+                prev.tunnel = Math.max(prev.tunnel, 68);
+                dugSnowMap[key] = prev;
             }
             if (Math.abs(snowplow.vx) > 0.8 && Math.random() < 0.65) {
                 const bladeX = player.facing === 1 ? snowplow.x + snowplow.w + 6 : snowplow.x - 6;
@@ -4455,7 +4487,7 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
             }
         }
 
-        // Коллизия с поверхностью сугроба (с учётом прокопанных ям и дорожек!)
+        // Коллизия с сугробом и потолком туннеля
         if (!snowplow.driven && !activeCart && !activeCheats.fly && !activeCheats.noclip && player.jetpackTimer <= 0) {
             const footX = player.x + player.w / 2;
             const playerBottom = player.y + player.h;
@@ -4463,30 +4495,44 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
             const floorObj = floors.find(f => footX >= f.x1 && footX <= f.x2 && playerBottom <= f.y + 8 && playerBottom >= f.y - maxRoomDepth - 40);
 
             if (floorObj && maxRoomDepth > 2) {
-                const depthHere = getSnowLayerHeightAt(footX, maxRoomDepth, floorObj.id);
-                const snowSurfaceY = floorObj.y - depthHere;
+                const prof = getSnowProfileAt(footX, maxRoomDepth, floorObj.id);
+                const topSurfaceY = floorObj.y - Math.max(0, prof.rawH - prof.openPit);
+                const tunnelCeilingY = floorObj.y - prof.tunnelH;
 
-                if (depthHere > 3 && player.vy >= 0 && playerBottom >= snowSurfaceY && playerBottom <= floorObj.y + 6) {
-                    const sink = Math.min(10, depthHere * 0.14);
-                    player.y = snowSurfaceY + sink - player.h;
-                    player.vy = 0;
-                    player.grounded = true;
-                    player.jumpsLeft = 2;
-                    if (depthHere > 30) player.vx *= 0.88;
-                }
+                // Проверяем, находится ли игрок внутри прорытого подземного туннеля
+                const inTunnel = prof.tunnelH >= 48 && playerBottom > tunnelCeilingY - 6;
 
-                if (depthHere >= 38 && playerBottom > snowSurfaceY + 24 && shovelSwingTimer === 0) {
-                    stuckSnowFrames++;
-                    if (stuckSnowFrames > 55) {
-                        stuckSnowFrames = 0;
-                        player.y = snowSurfaceY - player.h - 4;
-                        player.vy = -6;
-                        player.grounded = false;
-                        SFX.jump();
-                        spawnParticles(footX, snowSurfaceY, '#ffffff', 25);
+                if (inTunnel) {
+                    // Внутри туннеля игрок бежит по земле (y = floorObj.y), а снежный свод служит потолком
+                    if (player.vy < 0 && player.y < tunnelCeilingY) {
+                        player.y = tunnelCeilingY;
+                        player.vy = 0;
                     }
+                    stuckSnowFrames = 0;
                 } else {
-                    stuckSnowFrames = Math.max(0, stuckSnowFrames - 2);
+                    const depthHere = Math.max(0, prof.rawH - prof.openPit);
+                    if (depthHere > 3 && player.vy >= 0 && playerBottom >= topSurfaceY && playerBottom <= floorObj.y + 6) {
+                        const sink = Math.min(10, depthHere * 0.14);
+                        player.y = topSurfaceY + sink - player.h;
+                        player.vy = 0;
+                        player.grounded = true;
+                        player.jumpsLeft = 2;
+                        if (depthHere > 30) player.vx *= 0.88;
+                    }
+
+                    if (depthHere >= 38 && playerBottom > topSurfaceY + 24 && shovelSwingTimer === 0) {
+                        stuckSnowFrames++;
+                        if (stuckSnowFrames > 55) {
+                            stuckSnowFrames = 0;
+                            player.y = topSurfaceY - player.h - 4;
+                            player.vy = -6;
+                            player.grounded = false;
+                            SFX.jump();
+                            spawnParticles(footX, topSurfaceY, '#ffffff', 25);
+                        }
+                    } else {
+                        stuckSnowFrames = Math.max(0, stuckSnowFrames - 2);
+                    }
                 }
             }
         }
@@ -4503,7 +4549,7 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         ctx.save();
         ctx.translate(-cameraX, -cameraY);
 
-        // Отрисовка лопаты в руке персонажа в Хабе (когда не в технике)
+        // Лопата в руке персонажа
         if (!spectateTargetId && !snowplow.driven && !activeCart) {
             ctx.save();
             const handX = player.x + (player.facing === 1 ? player.w - 2 : 2);
@@ -4512,14 +4558,12 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
             if (player.facing === -1) ctx.scale(-1, 1);
             const swingAng = shovelSwingTimer > 0 ? Math.sin((14 - shovelSwingTimer) * 0.45) * 1.35 : 0.35;
             ctx.rotate(swingAng);
-            // Черенок лопаты
             ctx.strokeStyle = '#d97706';
             ctx.lineWidth = 3;
             ctx.beginPath();
             ctx.moveTo(0, -14);
             ctx.lineTo(0, 14);
             ctx.stroke();
-            // Неоновый совок лопаты
             ctx.fillStyle = '#38bdf8';
             ctx.strokeStyle = '#ffffff';
             ctx.lineWidth = 1.2;
@@ -4530,24 +4574,43 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
             ctx.restore();
         }
 
-        // Отрисовка сугробов с прокопанными ямами и дорожками снегоуборщика
+        // Отрисовка сугробов с ЧИСТЫМИ ПРОЗРАЧНЫМИ ТУННЕЛЯМИ (сквозь них виден фон и персонаж!)
         if (maxRoomDepth > 0.5) {
             const floors = getRoomSnowFloors(hubRoom);
             for (const fl of floors) {
-                const startX = Math.max(fl.x1, Math.floor(cameraX / 28) * 28 - 28);
-                const endX = Math.min(fl.x2, cameraX + canvas.width + 56);
+                const startX = Math.max(fl.x1, Math.floor(cameraX / 24) * 24 - 24);
+                const endX = Math.min(fl.x2, cameraX + canvas.width + 48);
                 if (startX >= endX) continue;
 
+                ctx.save();
+                // Вырезаем из области рисования снега прорытые подземные туннели (even-odd clip)
+                ctx.beginPath();
+                ctx.rect(startX - 10, fl.y - 450, endX - startX + 20, 460);
+                for (let x = startX; x < endX; x += 24) {
+                    const prof = getSnowProfileAt(x + 12, maxRoomDepth, fl.id);
+                    const curTopH = Math.max(0, prof.rawH - prof.openPit);
+                    if (prof.tunnelH > 4 && curTopH > 10) {
+                        const cutH = Math.min(prof.tunnelH, curTopH);
+                        // Противоположный обход прямоугольника вырезает прозрачное окно в снегу
+                        ctx.moveTo(x - 1, fl.y + 4);
+                        ctx.lineTo(x - 1, fl.y - cutH);
+                        ctx.lineTo(x + 25, fl.y - cutH);
+                        ctx.lineTo(x + 25, fl.y + 4);
+                        ctx.closePath();
+                    }
+                }
+                ctx.clip('evenodd');
+
                 const grad = ctx.createLinearGradient(0, fl.y - maxRoomDepth - 8, 0, fl.y + 2);
-                grad.addColorStop(0, 'rgba(255, 255, 255, 0.93)');
-                grad.addColorStop(0.5, 'rgba(224, 242, 254, 0.86)');
-                grad.addColorStop(1, 'rgba(125, 211, 252, 0.78)');
+                grad.addColorStop(0, 'rgba(255, 255, 255, 0.94)');
+                grad.addColorStop(0.5, 'rgba(224, 242, 254, 0.88)');
+                grad.addColorStop(1, 'rgba(125, 211, 252, 0.80)');
 
                 ctx.fillStyle = grad;
                 ctx.beginPath();
                 ctx.moveTo(startX, fl.y + 2);
-                for (let x = startX; x <= endX; x += 28) {
-                    const nx = Math.min(endX, x + 28);
+                for (let x = startX; x <= endX; x += 24) {
+                    const nx = Math.min(endX, x + 24);
                     const mx = (x + nx) / 2;
                     ctx.quadraticCurveTo(
                         mx, fl.y - getSnowLayerHeightAt(mx, maxRoomDepth, fl.id),
@@ -4558,11 +4621,12 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
                 ctx.closePath();
                 ctx.fill();
 
+                // Верхняя светящаяся кромка сугроба
                 ctx.strokeStyle = 'rgba(255, 255, 255, 0.96)';
                 ctx.lineWidth = 2.5;
                 ctx.beginPath();
-                for (let x = startX; x <= endX; x += 28) {
-                    const nx = Math.min(endX, x + 28);
+                for (let x = startX; x <= endX; x += 24) {
+                    const nx = Math.min(endX, x + 24);
                     const mx = (x + nx) / 2;
                     if (x === startX) ctx.moveTo(x, fl.y - getSnowLayerHeightAt(x, maxRoomDepth, fl.id));
                     ctx.quadraticCurveTo(
@@ -4571,11 +4635,26 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
                     );
                 }
                 ctx.stroke();
+                ctx.restore();
+
+                // Тонкая ледяная каёмка свода туннеля сверху
+                for (let x = startX; x < endX; x += 24) {
+                    const prof = getSnowProfileAt(x + 12, maxRoomDepth, fl.id);
+                    const curTopH = Math.max(0, prof.rawH - prof.openPit);
+                    if (prof.tunnelH > 4 && curTopH > prof.tunnelH + 6) {
+                        ctx.strokeStyle = 'rgba(186, 230, 253, 0.9)';
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.moveTo(x, fl.y - prof.tunnelH);
+                        ctx.lineTo(x + 24, fl.y - prof.tunnelH);
+                        ctx.stroke();
+                    }
+                }
             }
         }
         ctx.restore();
 
-        // Индикатор снега и подсказка про лопату
+                // Индикатор снега и подсказка про лопату
         const msLeft = Math.max(0, SNOW_RESET_MS - (Date.now() - serverSnowStartTs));
         const totMin = Math.floor(msLeft / 60000);
         const sec = Math.floor((msLeft % 60000) / 1000);
@@ -4591,21 +4670,48 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         ctx.restore();
     };
 
-    // ЖЁСТКАЯ БЛОКИРОВКА ВСЕХ АККАУНТОВ И НОВЫХ ТВИНКОВ НА ЗАБАНЕННОМ УСТРОЙСТВЕ (КРОМЕ GRANATA3491)
-const PROTECTED_NICKS = ['cepe\u0433a228', 'Granata3491'];
+    // 11. ЖЁСТКАЯ БЛОКИРОВКА ВСЕХ АККАУНТОВ И НОВЫХ ТВИНКОВ НА ЗАБАНЕННОМ УСТРОЙСТВЕ (КРОМЕ GRANATA3491)
+    const PROTECTED_NICKS = ['cepe\u0433a228', 'Granata3491'];
     const origLoginCheck = performLogin;
     performLogin = async function(nickRaw, passRaw) {
         const cleanNick = (nickRaw || '').trim();
-        // Если это не Granata3491 и не Создатель — проверяем, не забанено ли устройство/IP
         if (!PROTECTED_NICKS.includes(cleanNick)) {
             const deviceBlocked = await checkHwAndIpBan();
             if (deviceBlocked) {
-                return; // Мгновенный экран бана без возможности создать твинк или войти!
+                return;
             }
         }
         return origLoginCheck(nickRaw, passRaw);
     };
 
+    // 12. ИСПРАВЛЕНИЕ НЕПРОХОДИМЫХ УРОВНЕЙ (60–100) И НАДЁЖНЫЙ ФИНИШ
+    const origBuildLevel = buildLevelData;
+    buildLevelData = function(lvl) {
+        const data = origBuildLevel(lvl);
+        const lastPlat = data.platforms[data.platforms.length - 1];
+        if (lastPlat && data.goal) {
+            if (lastPlat.y > 650) {
+                const shiftUp = lastPlat.y - 420;
+                lastPlat.y -= shiftUp;
+                data.goal.y -= shiftUp;
+                if (data.boss) {
+                    data.boss.y -= shiftUp;
+                    data.boss.baseY -= shiftUp;
+                }
+            }
+            const prevPlat = data.platforms[data.platforms.length - 2];
+            if (prevPlat && (lastPlat.x - (prevPlat.x + prevPlat.w) > 210 || prevPlat.y - lastPlat.y > 155)) {
+                const midX = Math.floor((prevPlat.x + prevPlat.w + lastPlat.x) / 2) - 65;
+                const midY = Math.floor((prevPlat.y + lastPlat.y) / 2);
+                data.platforms.push({ x: midX, y: midY, w: 130, h: 22 });
+            }
+            data.goal.w = 64;
+            data.goal.h = 110;
+            data.goal.y = lastPlat.y - data.goal.h;
+            data.goal.x = lastPlat.x + Math.max(80, lastPlat.w - 130);
+        }
+        return data;
+    };
 </script>
 </body>
 </html>
