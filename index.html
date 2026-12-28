@@ -4419,6 +4419,346 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
             });
         }, 300);
     })();
+// === ПАТЧ РЕДИЗАЙНА ИНТЕРФЕЙСА (КИБЕРПАНК HUD + TOASTS + КОМПАКТНЫЙ HUD) ===
+(function applyCyberpunkUIPatch() {
+    // 1. Подключаем футуристичный кириллический шрифт Russo One + Chakra Petch
+    if (!document.getElementById('cyber-fonts')) {
+        const link = document.createElement('link');
+        link.id = 'cyber-fonts';
+        link.rel = 'stylesheet';
+        link.href = 'https://googleapis.com';
+        document.head.appendChild(link);
+    }
+
+    // 2. Внедряем продвинутый киберпанк-CSS со скошенными углами (clip-path), стеклом, редкостями и бликами
+    const styleEl = document.createElement('style');
+    styleEl.id = 'cyberpunk-ui-styles';
+    styleEl.textContent = `
+        @keyframes neonScan {
+            0% { background-position: 0% 0%; }
+            100% { background-position: 0% 100%; }
+        }
+        @keyframes shineSweep {
+            0% { left: -120%; }
+            25%, 100% { left: 150%; }
+        }
+        @keyframes toastSlideIn {
+            from { transform: translateX(120%) skewX(-8deg); opacity: 0; }
+            to { transform: translateX(0) skewX(0deg); opacity: 1; }
+        }
+        @keyframes rarityPulse {
+            0%, 100% { box-shadow: 0 0 12px rgba(255, 215, 0, 0.35), inset 0 0 12px rgba(255, 215, 0, 0.15); }
+            50% { box-shadow: 0 0 24px rgba(255, 215, 0, 0.75), inset 0 0 20px rgba(255, 215, 0, 0.3); }
+        }
+
+        body {
+            font-family: 'Chakra Petch', 'Segoe UI', sans-serif !important;
+            background-color: #040409 !important;
+            background-image: 
+                radial-gradient(circle at 15% 15%, rgba(0, 243, 255, 0.12), transparent 45%),
+                radial-gradient(circle at 85% 85%, rgba(255, 0, 127, 0.12), transparent 45%),
+                linear-gradient(rgba(0, 243, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 243, 255, 0.03) 1px, transparent 1px) !important;
+            background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px !important;
+        }
+
+        h1, h2, h3, .btn-main, .lvl-num, .tab-btn {
+            font-family: 'Russo One', sans-serif !important;
+            letter-spacing: 1.5px !important;
+        }
+
+        /* Скошенные кибер-окна и карточки */
+        .game-wrapper {
+            background: rgba(10, 12, 22, 0.88) !important;
+            backdrop-filter: blur(12px) !important;
+            border: 1px solid rgba(0, 243, 255, 0.45) !important;
+            box-shadow: 0 0 40px rgba(0, 243, 255, 0.18), inset 0 0 25px rgba(0, 243, 255, 0.05) !important;
+            border-radius: 6px !important;
+            clip-path: polygon(0 16px, 16px 0, calc(100% - 16px) 0, 100% 16px, 100% calc(100% - 16px), calc(100% - 16px) 100%, 16px 100%, 0 calc(100% - 16px));
+        }
+
+        .screen {
+            background: radial-gradient(circle at center, rgba(10, 14, 28, 0.92), rgba(4, 5, 10, 0.98)) !important;
+            background-image: repeating-linear-gradient(0deg, rgba(0, 243, 255, 0.025) 0px, rgba(0, 243, 255, 0.025) 1px, transparent 1px, transparent 4px) !important;
+        }
+
+        .auth-card, .admin-box, .electric-box, .roulette-box, .msg-modal {
+            background: linear-gradient(145deg, rgba(14, 18, 34, 0.95), rgba(7, 9, 18, 0.98)) !important;
+            border: 1.5px solid rgba(0, 243, 255, 0.6) !important;
+            box-shadow: 0 12px 35px rgba(0, 0, 0, 0.8), 0 0 25px rgba(0, 243, 255, 0.2) !important;
+            border-radius: 4px !important;
+            clip-path: polygon(0 14px, 14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%);
+            position: relative;
+        }
+
+        /* Тактильные кибер-кнопки с бегущим бликом */
+        .btn-main {
+            position: relative;
+            overflow: hidden;
+            border-radius: 3px !important;
+            clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+            background: linear-gradient(90deg, rgba(0, 243, 255, 0.18), rgba(0, 243, 255, 0.05)) !important;
+            border: 1.5px solid var(--cyan) !important;
+            transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease !important;
+        }
+        .btn-main::after {
+            content: '';
+            position: absolute;
+            top: 0; left: -120%;
+            width: 50%; height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+            transform: skewX(-25deg);
+            animation: shineSweep 4.5s infinite;
+        }
+        .btn-main:hover {
+            transform: translateY(-2px) scale(1.02) !important;
+            background: var(--cyan) !important;
+            color: #04050a !important;
+        }
+        .btn-main.hub {
+            background: linear-gradient(90deg, rgba(0, 255, 102, 0.22), rgba(0, 255, 102, 0.06)) !important;
+            border-color: var(--green) !important;
+        }
+        .btn-main.hub:hover { background: var(--green) !important; }
+        .btn-main.endless {
+            background: linear-gradient(90deg, rgba(255, 0, 127, 0.22), rgba(255, 0, 127, 0.06)) !important;
+            border-color: var(--pink) !important;
+        }
+        .btn-main.endless:hover { background: var(--pink) !important; }
+        .btn-main.shop {
+            background: linear-gradient(90deg, rgba(255, 215, 0, 0.22), rgba(255, 215, 0, 0.06)) !important;
+            border-color: var(--gold) !important;
+        }
+        .btn-main.shop:hover { background: var(--gold) !important; }
+
+        /* Верхний HUD в виде неоновых капсул */
+        .hud {
+            background: rgba(6, 9, 18, 0.85) !important;
+            border: 1px solid rgba(0, 243, 255, 0.25) !important;
+            border-radius: 6px !important;
+            padding: 6px 10px !important;
+        }
+        .btn-top {
+            border-radius: 3px !important;
+            clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+            font-family: 'Chakra Petch', sans-serif !important;
+            letter-spacing: 0.5px;
+        }
+        .hud-item {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            padding: 3px 8px;
+            border-radius: 4px;
+        }
+
+        /* Выпадающее меню "ЕЩЁ" для компактного HUD */
+        .hud-more-wrap { position: relative; display: inline-block; }
+        .hud-more-dropdown {
+            position: absolute;
+            top: calc(100% + 6px);
+            left: 0;
+            background: rgba(10, 14, 26, 0.98);
+            border: 1.5px solid var(--cyan);
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.9), 0 0 15px rgba(0, 243, 255, 0.3);
+            padding: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            min-width: 175px;
+            z-index: 2500;
+            clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+        }
+        .hud-more-dropdown .btn-top { width: 100%; text-align: left; padding: 6px 10px !important; font-size: 0.78rem !important; }
+
+        /* Карточки редкости в магазине и рулетке */
+        .item-card {
+            border-radius: 4px !important;
+            clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+            background: linear-gradient(180deg, rgba(255,255,255,0.06), rgba(10,12,22,0.9)) !important;
+            position: relative;
+            transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.2s !important;
+        }
+        .item-card:hover { transform: translateY(-4px) scale(1.03) !important; }
+        .item-card.rarity-common { border-color: rgba(0, 243, 255, 0.45) !important; }
+        .item-card.rarity-rare {
+            border-color: #3b82f6 !important;
+            background: linear-gradient(180deg, rgba(59, 130, 246, 0.16), rgba(10, 12, 22, 0.95)) !important;
+        }
+        .item-card.rarity-epic {
+            border-color: #b537f2 !important;
+            background: linear-gradient(180deg, rgba(181, 55, 242, 0.2), rgba(10, 12, 22, 0.95)) !important;
+            box-shadow: 0 0 14px rgba(181, 55, 242, 0.25);
+        }
+        .item-card.rarity-legendary, .item-card.legendary {
+            border-color: #ffd700 !important;
+            background: linear-gradient(180deg, rgba(255, 215, 0, 0.25), rgba(20, 14, 5, 0.96)) !important;
+            animation: rarityPulse 2.2s infinite;
+        }
+        .rarity-tag {
+            font-size: 0.56rem;
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            padding: 1px 5px;
+            border-radius: 3px;
+            margin-bottom: 2px;
+        }
+
+        /* Стеклянные неоновые тач-кнопки для телефона */
+        .touch-btn {
+            background: radial-gradient(circle at 30% 30%, rgba(0, 243, 255, 0.28), rgba(6, 12, 24, 0.72)) !important;
+            backdrop-filter: blur(6px) !important;
+            border: 2px solid rgba(0, 243, 255, 0.75) !important;
+            box-shadow: 0 0 18px rgba(0, 243, 255, 0.25), inset 0 0 10px rgba(0, 243, 255, 0.2) !important;
+            border-radius: 18px !important;
+        }
+        .touch-btn.action-jump {
+            background: radial-gradient(circle at 30% 30%, rgba(0, 255, 102, 0.3), rgba(6, 20, 14, 0.75)) !important;
+            border-color: rgba(0, 255, 102, 0.85) !important;
+            box-shadow: 0 0 20px rgba(0, 255, 102, 0.3) !important;
+        }
+        .touch-btn.action-slide {
+            background: radial-gradient(circle at 30% 30%, rgba(181, 55, 242, 0.3), rgba(18, 8, 28, 0.75)) !important;
+            border-color: rgba(181, 55, 242, 0.85) !important;
+            box-shadow: 0 0 20px rgba(181, 55, 242, 0.3) !important;
+        }
+        .touch-btn.action-use {
+            background: radial-gradient(circle at 30% 30%, rgba(255, 215, 0, 0.32), rgba(24, 18, 4, 0.75)) !important;
+            border-color: rgba(255, 215, 0, 0.9) !important;
+        }
+
+        /* Всплывающие игровые уведомления (Toasts) */
+        #cyber-toast-container {
+            position: fixed;
+            top: 14px;
+            right: 14px;
+            z-index: 9999999;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            pointer-events: none;
+            max-width: 330px;
+            width: 88vw;
+        }
+        .cyber-toast {
+            background: rgba(10, 14, 28, 0.96);
+            border-left: 4px solid var(--cyan);
+            border-top: 1px solid rgba(255, 255, 255, 0.12);
+            border-right: 1px solid rgba(255, 255, 255, 0.12);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+            color: #fff;
+            padding: 10px 14px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            line-height: 1.35;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.8), 0 0 15px rgba(0, 243, 255, 0.25);
+            clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+            animation: toastSlideIn 0.25s ease-out forwards;
+            white-space: pre-line;
+        }
+        .cyber-toast.error { border-left-color: #ef4444; box-shadow: 0 8px 25px rgba(0,0,0,0.8), 0 0 15px rgba(239,68,68,0.35); }
+        .cyber-toast.success { border-left-color: #00ff66; box-shadow: 0 8px 25px rgba(0,0,0,0.8), 0 0 15px rgba(0,255,102,0.35); }
+        .cyber-toast.warn { border-left-color: #ffd700; box-shadow: 0 8px 25px rgba(0,0,0,0.8), 0 0 15px rgba(255,215,0,0.35); }
+    `;
+    document.head.appendChild(styleEl);
+
+    // 3. Система красивых внутриигровых уведомлений вместо системного window.alert()
+    const toastContainer = document.createElement('div');
+    toastContainer.id = 'cyber-toast-container';
+    document.body.appendChild(toastContainer);
+
+    window.showCyberToast = function(msg, type = 'info') {
+        const text = String(msg || '');
+        if (!text) return;
+        let autoType = type;
+        if (type === 'info') {
+            if (text.includes('⛔') || text.includes('🚫') || text.includes('❌') || text.includes('Ошибка')) autoType = 'error';
+            else if (text.includes('✅') || text.includes('✔') || text.includes('🔓') || text.includes('🎉')) autoType = 'success';
+            else if (text.includes('⚠️') || text.includes('💤') || text.includes('🛡️')) autoType = 'warn';
+        }
+        const t = document.createElement('div');
+        t.className = `cyber-toast ${autoType}`;
+        t.textContent = text;
+        toastContainer.appendChild(t);
+        setTimeout(() => {
+            t.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
+            t.style.opacity = '0';
+            t.style.transform = 'translateX(40px)';
+            setTimeout(() => t.remove(), 320);
+        }, 3800);
+    };
+    window.alert = function(msg) { window.showCyberToast(msg); };
+
+    // 4. Компактный HUD: группируем второстепенные кнопки в аккуратное меню "⚡ ЕЩЁ"
+    const hudLeft = document.querySelector('.hud-left');
+    if (hudLeft && !document.getElementById('hud-more-btn')) {
+        const moreWrap = document.createElement('div');
+        moreWrap.className = 'hud-more-wrap';
+
+        const moreBtn = document.createElement('button');
+        moreBtn.id = 'hud-more-btn';
+        moreBtn.className = 'btn-top';
+        moreBtn.style.cssText = 'border-color:#00f3ff;color:#00f3ff;background:rgba(0,243,255,0.14);font-weight:900;';
+        moreBtn.textContent = '⚡ ЕЩЁ ▾';
+
+        const dropdown = document.createElement('div');
+        dropdown.id = 'hud-more-dropdown';
+        dropdown.className = 'hud-more-dropdown hidden';
+
+        moreBtn.onclick = (e) => {
+            e.stopPropagation();
+            dropdown.classList.toggle('hidden');
+        };
+        document.addEventListener('click', () => dropdown.classList.add('hidden'));
+
+        moreWrap.append(moreBtn, dropdown);
+
+        const moveIds = [
+            'open-top-btn', 'open-friends-btn', 'open-msg-btn',
+            'open-rules-btn', 'open-quests-btn', 'open-map-btn',
+            'open-bp-btn', 'btn-firework', 'sound-btn', 'fullscreen-btn'
+        ];
+        const modeHudEl = document.getElementById('mode-hud');
+        if (modeHudEl) hudLeft.insertBefore(moreWrap, modeHudEl);
+        else hudLeft.appendChild(moreWrap);
+
+        moveIds.forEach(id => {
+            const btn = document.getElementById(id);
+            if (btn) dropdown.appendChild(btn);
+        });
+    }
+
+    // 5. Добавляем бейджи редкости на карточки в Гардеробе и Магазине
+    if (typeof renderShop === 'function') {
+        const origRenderShop = renderShop;
+        renderShop = function() {
+            origRenderShop();
+            const list = shopTab === 'skins' ? SKINS : (shopTab === 'accs' ? ACCS : (shopTab === 'effects' ? EFFECTS : PETS));
+            const cards = document.querySelectorAll('#shop-grid .item-card');
+            cards.forEach((card, idx) => {
+                const item = list[idx];
+                if (!item) return;
+                let rClass = 'rarity-common', rLabel = 'ОБЫЧНЫЙ', rColor = '#00f3ff';
+                if (item.price >= 15000 || item.id === 'admin_legend' || item.id === 'pet_gold_dragon') {
+                    rClass = 'rarity-legendary'; rLabel = '★ ЛЕГЕНДА'; rColor = '#ffd700';
+                } else if (item.price >= 3500) {
+                    rClass = 'rarity-epic'; rLabel = '◆ ЭПИК'; rColor = '#e879f9';
+                } else if (item.price >= 600) {
+                    rClass = 'rarity-rare'; rLabel = '● РЕДКИЙ'; rColor = '#60a5fa';
+                }
+                card.classList.add(rClass);
+                if (!card.querySelector('.rarity-tag')) {
+                    const tag = document.createElement('div');
+                    tag.className = 'rarity-tag';
+                    tag.style.color = rColor;
+                    tag.style.background = 'rgba(0,0,0,0.45)';
+                    tag.textContent = rLabel;
+                    card.insertBefore(tag, card.firstChild);
+                }
+            });
+        };
+    }
+})();
 
 </script>
 </body>
