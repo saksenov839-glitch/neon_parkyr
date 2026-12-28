@@ -4759,7 +4759,1752 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         };
     }
 })();
+// === ГЛОБАЛЬНЫЙ ФИНАЛЬНЫЙ ПАТЧ: ЖИВАЯ ЁЛКА + МИНИ-РАДАР + ТИТУЛЫ + КАЛЕНДАРЬ 7 ДНЕЙ + МЕГАПОЛИС ===
+(function applyUltimateGamePatch() {
+    const OWNER_NICK_EXACT = 'cepe\u0433a228';
 
+    // 1. ПЕРЕНОСИМ ЁЛКУ БЛИЖЕ К СПАВНУ В ЗАЛЕ 1 (x: 420 вместо 12500) И ОБНОВЛЯЕМ МЕТКУ НА КАРТЕ
+    if (typeof nyTree !== 'undefined') {
+        nyTree.x = 420;
+        nyTree.y = 230;
+    }
+    const origStartHub = startHub;
+    startHub = function(roomNum = 1, keepSpec = false, spawnFromRight = false) {
+        origStartHub(roomNum, keepSpec, spawnFromRight);
+        if (roomNum === 1 && Array.isArray(hubWaypoints)) {
+            const wp = hubWaypoints.find(w => w.icon === '🎄');
+            if (wp) wp.x = 465;
+        }
+    };
+
+    // 2. СИСТЕМА ТИТУЛОВ И РАНГОВ МАСТЕРСТВА
+    function getPlayerTitle(acc = saveData) {
+        if (!acc) return { text: 'ГОСТЬ', color: '#94a3b8' };
+        if (acc.nickname === OWNER_NICK_EXACT) return { text: '👑 СОЗДАТЕЛЬ', color: '#ffd700' };
+        const bosses = (acc.defeatedBosses || []).length;
+        const lvls = (acc.completedLevels || []).length;
+        const coins = acc.coins || 0;
+
+        if (bosses >= 11 || lvls >= 100) return { text: '⚡ ЛЕГЕНДА НЕОНА', color: '#ff007f' };
+        if (bosses >= 5) return { text: '☠️ ОХОТНИК НА БОССОВ', color: '#ef4444' };
+        if (lvls >= 50 || coins >= 25000) return { text: '💎 КИБЕР-МАСТЕР', color: '#b537f2' };
+        if (lvls >= 20 || coins >= 5000) return { text: '🚀 ПАРКУР-АС', color: '#00f3ff' };
+        if (lvls >= 5) return { text: '⚡ БЕГУН', color: '#00ff66' };
+        return { text: '🌱 НОВИЧОК', color: '#7dd3fc' };
+    }
+
+    // Показываем титул в главном меню
+    const origUpdateTopHUD = updateTopHUD;
+    updateTopHUD = function() {
+        origUpdateTopHUD();
+        const mLvl = document.getElementById('menu-lvl-label');
+        if (mLvl && isLoggedIn) {
+            const t = getPlayerTitle(saveData);
+            let badge = document.getElementById('menu-rank-badge');
+            if (!badge) {
+                badge = document.createElement('span');
+                badge.id = 'menu-rank-badge';
+                badge.style.cssText = 'margin-left:6px;padding:1px 6px;border-radius:4px;font-size:.7rem;font-weight:900;background:rgba(0,0,0,0.45);border:1px solid currentColor;';
+                mLvl.parentNode.appendChild(badge);
+            }
+            badge.textContent = t.text;
+            badge.style.color = t.color;
+        }
+    };
+
+    // Передаём титул по сети, чтобы его видели все игроки
+    const prevFetch = window.fetch;
+    window.fetch = function(url, opts) {
+        if (typeof url === 'string' && url.includes(`/players/${myPlayerId}.json`) && opts && opts.method === 'PUT' && opts.body) {
+            try {
+                const payload = JSON.parse(opts.body);
+                const t = getPlayerTitle(saveData);
+                payload.rankTitle = t.text;
+                payload.rankColor = t.color;
+                opts.body = JSON.stringify(payload);
+            } catch (e) {}
+        }
+        return prevFetch.apply(this, arguments);
+    };
+
+    // 3. КАЛЕНДАРЬ НАГРАД ЗА СЕРИЮ ВХОДОВ (DAILY STREAK 7 ДНЕЙ)
+    const STREAK_REWARDS = [200, 350, 500, 750, 1100, 1600, 2500];
+    const streakModal = document.createElement('div');
+    streakModal.id = 'streak-screen';
+    streakModal.className = 'screen hidden';
+    streakModal.style.zIndex = '28';
+    streakModal.innerHTML = `
+        <div class="admin-box" style="border-color:#ffd700;max-width:560px">
+            <h3 style="color:#ffd700">🎁 КАЛЕНДАРЬ ВХОДОВ (СЕРИЯ 7 ДНЕЙ)</h3>
+            <p style="font-size:.76rem;margin:0">Заходи в игру каждый день подряд и забирай награду!</p>
+            <div id="streak-grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:6px 0"></div>
+            <button class="btn-back" id="btn-close-streak">Закрыть</button>
+        </div>
+    `;
+    document.querySelector('.canvas-container').appendChild(streakModal);
+    document.getElementById('btn-close-streak').onclick = () => streakModal.classList.add('hidden');
+
+    function getYesterdayKey() {
+        const d = new Date(Date.now() - 86400000);
+        return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+    }
+
+    function openStreakCalendar() {
+        if (!isLoggedIn || isBanned) return;
+        const today = getDayKey();
+        const yesterday = getYesterdayKey();
+        if (!saveData.streakData) saveData.streakData = { day: 1, lastClaim: '' };
+
+        // Если пропустил больше 1 дня — серия сбрасывается на 1-й день
+        if (saveData.streakData.lastClaim && saveData.streakData.lastClaim !== today && saveData.streakData.lastClaim !== yesterday) {
+            saveData.streakData.day = 1;
+        }
+
+        const curDay = Math.min(7, Math.max(1, saveData.streakData.day || 1));
+        const claimedToday = (saveData.streakData.lastClaim === today);
+        const grid = document.getElementById('streak-grid');
+        grid.innerHTML = '';
+
+        STREAK_REWARDS.forEach((rw, idx) => {
+            const dNum = idx + 1;
+            const isPast = dNum < curDay || (dNum === curDay && claimedToday);
+            const isReady = (dNum === curDay && !claimedToday);
+            const card = document.createElement('div');
+            card.style.cssText = `
+                background:${isReady ? 'rgba(255,215,0,0.18)' : (isPast ? 'rgba(0,255,102,0.1)' : 'rgba(255,255,255,0.04)')};
+                border:1.5px solid ${isReady ? '#ffd700' : (isPast ? '#00ff66' : '#334155')};
+                border-radius:8px;padding:8px 4px;display:flex;flex-direction:column;align-items:center;gap:4px;
+                ${dNum === 7 ? 'grid-column:span 2;' : ''}
+            `;
+            card.innerHTML = `
+                <div style="font-size:.72rem;font-weight:900;color:#cbd5e1">ДЕНЬ ${dNum}</div>
+                <div style="font-size:.9rem;font-weight:900;color:#ffd700">+${rw} 🪙</div>
+            `;
+            const btn = document.createElement('button');
+            btn.style.cssText = 'border:none;border-radius:5px;padding:4px 8px;font-size:.68rem;font-weight:900;cursor:pointer;width:90%;';
+            if (isPast) {
+                btn.style.background = '#00ff66'; btn.style.color = '#05050a'; btn.textContent = '✔ ЗАБРАНО'; btn.disabled = true;
+            } else if (isReady) {
+                btn.style.background = '#ffd700'; btn.style.color = '#05050a'; btn.textContent = 'ЗАБРАТЬ!';
+                btn.onclick = () => {
+                    saveData.coins += rw;
+                    saveData.streakData.lastClaim = today;
+                    saveData.streakData.day = curDay >= 7 ? 1 : curDay + 1;
+                    saveProgress();
+                    SFX.win();
+                    if (window.showCyberToast) showCyberToast(`🎉 Ежедневный бонус (День ${dNum}): +${rw} 🪙!`, 'success');
+                    openStreakCalendar();
+                };
+            } else {
+                btn.style.background = '#1e293b'; btn.style.color = '#64748b'; btn.textContent = '🔒 ЖДЁТ'; btn.disabled = true;
+            }
+            card.appendChild(btn);
+            grid.appendChild(card);
+        });
+        streakModal.classList.remove('hidden');
+    }
+
+    // Добавляем кнопку календаря в выпадающее меню "ЕЩЁ" или в HUD
+    setTimeout(() => {
+        if (!document.getElementById('open-streak-btn')) {
+            const sBtn = document.createElement('button');
+            sBtn.id = 'open-streak-btn';
+            sBtn.className = 'btn-top gold';
+            sBtn.textContent = '🎁 БОНУС 7 ДНЕЙ';
+            sBtn.onclick = openStreakCalendar;
+            const dropdown = document.getElementById('hud-more-dropdown');
+            const hudLeft = document.querySelector('.hud-left');
+            if (dropdown) dropdown.insertBefore(sBtn, dropdown.firstChild);
+            else if (hudLeft) hudLeft.appendChild(sBtn);
+        }
+    }, 300);
+
+    // 4. АТМОСФЕРА МЕГАПОЛИСА, ТРЯСКА КАМЕРЫ, КОМБО, МИНИ-РАДАР И ЖИВАЯ ЁЛКА
+    const bgStars = Array.from({ length: 45 }, () => ({
+        x: Math.random() * 900,
+        y: Math.random() * 280,
+        r: 0.7 + Math.random() * 1.4,
+        phase: Math.random() * 6.28
+    }));
+    const cityBuildings = Array.from({ length: 24 }, (_, i) => ({
+        x: i * 95,
+        w: 55 + (i * 29) % 45,
+        h: 90 + (i * 53) % 150,
+        seed: i * 17
+    }));
+
+    let shakePower = 0, coinCombo = 0, coinComboTimer = 0;
+    window.triggerCameraShake = function(power = 6) { shakePower = Math.max(shakePower, power); };
+
+    const origSpawnParticles = spawnParticles;
+    spawnParticles = function(x, y, color, count = 12) {
+        if (count >= 25) triggerCameraShake(count >= 40 ? 8 : 5);
+        return origSpawnParticles(x, y, color, count);
+    };
+
+    const origSFXCoin = SFX.coin;
+    SFX.coin = function() {
+        coinCombo++;
+        coinComboTimer = 110;
+        origSFXCoin();
+    };
+
+    const origDraw = draw;
+    draw = function(now) {
+        if (coinComboTimer > 0 && --coinComboTimer <= 0) coinCombo = 0;
+
+        let sx = 0, sy = 0;
+        if (shakePower > 0.2) {
+            sx = (Math.random() - 0.5) * shakePower * 2;
+            sy = (Math.random() - 0.5) * shakePower * 2;
+            shakePower *= 0.85;
+        } else shakePower = 0;
+
+        ctx.save();
+        ctx.translate(sx, sy);
+        origDraw(now);
+        ctx.restore();
+
+        if (!gameRunning) return;
+
+        // А) Параллакс-небо и неоновый мегаполис на фоне
+        ctx.save();
+        ctx.globalCompositeOperation = 'destination-over';
+        for (const st of bgStars) {
+            const alpha = 0.25 + 0.45 * Math.sin(now / 500 + st.phase);
+            ctx.fillStyle = `rgba(224, 242, 254, ${alpha.toFixed(2)})`;
+            ctx.beginPath();
+            ctx.arc((st.x - cameraX * 0.05 + 9000) % 900, st.y, st.r, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        const totalCityW = cityBuildings.length * 95;
+        for (const b of cityBuildings) {
+            const bx = ((b.x - cameraX * 0.16) % totalCityW + totalCityW) % totalCityW - 95;
+            const by = canvas.height - b.h;
+            ctx.fillStyle = '#090c18';
+            ctx.fillRect(bx, by, b.w, b.h);
+            ctx.strokeStyle = levelTheme + '28';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(bx, by, b.w, b.h);
+            ctx.fillStyle = levelTheme + '35';
+            for (let wy = by + 12; wy < canvas.height - 20; wy += 18) {
+                for (let wx = bx + 8; wx < bx + b.w - 10; wx += 14) {
+                    if ((wx + wy + b.seed) % 3 === 0) ctx.fillRect(wx, wy, 6, 8);
+                }
+            }
+        }
+        ctx.restore();
+
+        // Б) Пышная негеометричная ёлка в Зале 1 (на x: 420)
+        if (gameMode === 'hub' && hubRoom === 1) {
+            const tx = nyTree.x, ty = nyTree.y;
+            if (tx + 160 > cameraX && tx - 80 < cameraX + canvas.width) {
+                ctx.save();
+                ctx.translate(-cameraX, -cameraY);
+
+                ctx.fillStyle = '#06060b';
+                ctx.fillRect(tx - 15, ty - 25, 120, 195);
+
+                drawSoftGlow(ctx, tx + 45, ty + 85, 115, '#10b981', 0.22);
+                drawSoftGlow(ctx, tx + 45, ty - 8, 42, '#ffd700', 0.45);
+
+                const trunkGrad = ctx.createLinearGradient(tx + 34, 0, tx + 56, 0);
+                trunkGrad.addColorStop(0, '#451a03');
+                trunkGrad.addColorStop(0.5, '#78350f');
+                trunkGrad.addColorStop(1, '#290d02');
+                ctx.fillStyle = trunkGrad;
+                ctx.beginPath();
+                ctx.moveTo(tx + 36, ty + 135);
+                ctx.quadraticCurveTo(tx + 34, ty + 158, tx + 28, ty + 170);
+                ctx.lineTo(tx + 62, ty + 170);
+                ctx.quadraticCurveTo(tx + 56, ty + 158, tx + 54, ty + 135);
+                ctx.closePath();
+                ctx.fill();
+
+                const tiers = [
+                    { topY: ty + 92, botY: ty + 148, halfW: 56, c1: '#064e3b', c2: '#10b981' },
+                    { topY: ty + 62, botY: ty + 114, halfW: 46, c1: '#065f46', c2: '#34d399' },
+                    { topY: ty + 32, botY: ty + 80,  halfW: 35, c1: '#047857', c2: '#6ee7b7' },
+                    { topY: ty + 2,  botY: ty + 46,  halfW: 23, c1: '#059669', c2: '#a7f3d0' }
+                ];
+                const cx = tx + 45;
+
+                tiers.forEach(tr => {
+                    const g = ctx.createRadialGradient(cx, tr.topY + 12, 4, cx, tr.botY, tr.halfW + 15);
+                    g.addColorStop(0, tr.c2);
+                    g.addColorStop(1, tr.c1);
+                    ctx.fillStyle = g;
+                    ctx.shadowBlur = 10;
+                    ctx.shadowColor = 'rgba(16, 185, 129, 0.45)';
+
+                    ctx.beginPath();
+                    ctx.moveTo(cx, tr.topY);
+                    ctx.bezierCurveTo(cx + tr.halfW * 0.35, tr.topY + 18, cx + tr.halfW * 0.85, tr.botY - 14, cx + tr.halfW, tr.botY - 2);
+                    const steps = 5;
+                    for (let s = 0; s < steps; s++) {
+                        const x1 = cx + tr.halfW - (s * (tr.halfW * 2) / steps);
+                        const x2 = cx + tr.halfW - ((s + 1) * (tr.halfW * 2) / steps);
+                        ctx.quadraticCurveTo((x1 + x2) / 2, tr.botY + 9, x2, tr.botY - 2);
+                    }
+                    ctx.bezierCurveTo(cx - tr.halfW * 0.85, tr.botY - 14, cx - tr.halfW * 0.35, tr.topY + 18, cx, tr.topY);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.shadowBlur = 0;
+
+                    ctx.strokeStyle = 'rgba(224, 242, 254, 0.75)';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(cx - tr.halfW + 4, tr.botY - 2);
+                    ctx.quadraticCurveTo(cx - tr.halfW * 0.5, tr.botY + 5, cx - tr.halfW * 0.2, tr.botY);
+                    ctx.moveTo(cx + tr.halfW * 0.2, tr.botY);
+                    ctx.quadraticCurveTo(cx + tr.halfW * 0.5, tr.botY + 5, cx + tr.halfW - 4, tr.botY - 2);
+                    ctx.stroke();
+                });
+
+                const bulbCols = ['#ff007f', '#00f3ff', '#ffd700', '#a855f7', '#00ff66'];
+                [
+                    { y1: ty + 42, y2: ty + 52, w: 18 },
+                    { y1: ty + 72, y2: ty + 86, w: 29 },
+                    { y1: ty + 104, y2: ty + 122, w: 40 }
+                ].forEach((gar, gi) => {
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+                    ctx.lineWidth = 1.4;
+                    ctx.beginPath();
+                    ctx.moveTo(cx - gar.w, gar.y1);
+                    ctx.quadraticCurveTo(cx, gar.y2 + 8, cx + gar.w, gar.y1 + 4);
+                    ctx.stroke();
+
+                    for (let b = 0; b <= 4; b++) {
+                        const t = b / 4;
+                        const bx = (cx - gar.w) * (1 - t) + (cx + gar.w) * t;
+                        const by = gar.y1 * (1 - t) + (gar.y1 + 4) * t + Math.sin(t * Math.PI) * 9;
+                        const col = bulbCols[(b + gi + Math.floor(now / 320)) % bulbCols.length];
+                        drawSoftGlow(ctx, bx, by, 9, col, 0.85);
+                        ctx.fillStyle = '#ffffff';
+                        ctx.beginPath();
+                        ctx.arc(bx, by, 2.3, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                });
+
+                const starPulse = 1 + Math.sin(now / 220) * 0.12;
+                ctx.save();
+                ctx.translate(cx, ty - 4);
+                ctx.scale(starPulse, starPulse);
+                ctx.fillStyle = '#ffd700';
+                ctx.shadowBlur = 18;
+                ctx.shadowColor = '#ffd700';
+                ctx.beginPath();
+                for (let p = 0; p < 10; p++) {
+                    const rad = (p % 2 === 0) ? 11 : 4.5;
+                    const ang = (p * Math.PI / 5) - Math.PI / 2;
+                    if (p === 0) ctx.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+                    else ctx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+                }
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+
+                [
+                    { x: tx + 6,  y: ty + 152, w: 20, h: 18, box: '#ef4444', rib: '#ffd700' },
+                    { x: tx + 62, y: ty + 150, w: 22, h: 20, box: '#3b82f6', rib: '#00f3ff' },
+                    { x: tx + 22, y: ty + 157, w: 16, h: 13, box: '#a855f7', rib: '#ffffff' }
+                ].forEach(gf => {
+                    ctx.fillStyle = gf.box;
+                    ctx.beginPath();
+                    ctx.roundRect ? ctx.roundRect(gf.x, gf.y, gf.w, gf.h, 3) : ctx.rect(gf.x, gf.y, gf.w, gf.h);
+                    ctx.fill();
+                    ctx.fillStyle = gf.rib;
+                    ctx.fillRect(gf.x + gf.w / 2 - 1.5, gf.y, 3, gf.h);
+                    ctx.fillRect(gf.x, gf.y + gf.h / 2 - 1.5, gf.w, 3);
+                });
+
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#ffd700';
+                ctx.font = 'bold 12px sans-serif';
+                ctx.fillText(saveData.nyGiftDay !== getDayKey() ? '🎄 ЁЛКА 2027: ПОДАРОК +300 🪙 [E]' : '🎄 С НОВЫМ ГОДОМ 2027! (Подарок забран)', cx, ty - 22);
+                ctx.restore();
+            }
+        }
+
+        // В) Титулы игроков над головой в мире
+        ctx.save();
+        ctx.translate(-cameraX, -cameraY);
+        ctx.textAlign = 'center';
+        ctx.font = '900 10px sans-serif';
+        if (!spectateTargetId && isLoggedIn) {
+            const myT = getPlayerTitle(saveData);
+            const titleY = snowplow.driven ? (player.y - 43) : (player.y - 27);
+            ctx.fillStyle = myT.color;
+            ctx.fillText(myT.text, player.x + player.w / 2, titleY);
+        }
+        for (let id in remotePlayers) {
+            const rp = remotePlayers[id];
+            if (rp.rankTitle) {
+                ctx.fillStyle = rp.rankColor || '#00f3ff';
+                ctx.fillText(rp.rankTitle, rp.rx + 14, rp.ry - 27);
+            }
+        }
+        ctx.restore();
+
+        // Г) Живой МИНИ-РАДАР в верхней части Хаба
+        if (gameMode === 'hub' && !spectateTargetId) {
+            const rw = 260, rh = 18, rx = 14, ry = 8;
+            ctx.save();
+            ctx.fillStyle = 'rgba(6, 10, 22, 0.85)';
+            ctx.strokeStyle = 'rgba(0, 243, 255, 0.5)';
+            ctx.lineWidth = 1.5;
+            ctx.fillRect(rx, ry, rw, rh);
+            ctx.strokeRect(rx, ry, rw, rh);
+
+            const toRadarX = wx => rx + 4 + (Math.max(0, Math.min(hubWidth, wx)) / hubWidth) * (rw - 8);
+
+            // Ключевые объекты зала на радаре
+            hubWaypoints.forEach(wp => {
+                ctx.fillStyle = 'rgba(255, 215, 0, 0.7)';
+                ctx.fillRect(toRadarX(wp.x) - 1.5, ry + 4, 3, rh - 8);
+            });
+
+            // Другие игроки в этом зале (голубые точки)
+            for (let id in remotePlayers) {
+                const rp = remotePlayers[id];
+                ctx.fillStyle = '#00f3ff';
+                ctx.beginPath();
+                ctx.arc(toRadarX(rp.rx), ry + rh / 2, 3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Метка с карты [M] (розовый маяк)
+            if (mapMarker) {
+                const mx = toRadarX(mapMarker.x);
+                ctx.fillStyle = '#ff007f';
+                ctx.fillRect(mx - 1.5, ry - 2, 3, rh + 4);
+            }
+
+            // Сам игрок (яркая зелёная точка)
+            ctx.fillStyle = '#00ff66';
+            ctx.beginPath();
+            ctx.arc(toRadarX(player.x), ry + rh / 2, 3.8, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#cbd5e1';
+            ctx.font = 'bold 9px sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(`РАДАР ЗАЛА ${hubRoom} • [M] Карта`, rx, ry + rh + 11);
+            ctx.restore();
+        }
+
+        // Д) Счётчик комбо монет
+        if (coinCombo > 1 && coinComboTimer > 0) {
+            ctx.save();
+            ctx.font = "900 16px 'Russo One', sans-serif";
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#ffd700';
+            ctx.shadowBlur = 12;
+            ctx.shadowColor = '#ff6b00';
+            ctx.fillText(`🔥 КОМБО МОНЕТ x${coinCombo}`, canvas.width - 18, 54);
+            ctx.restore();
+        }
+    };
+})();
+// === ЧИСТЫЙ ФИКС: УБИРАЕМ ЧЁРНЫЙ КВАДРАТ ВОКРУГ ЁЛКИ + НАЛОЖЕНИЯ И ЭМОДЗИ ===
+(function fixTreeBackgroundAndUi() {
+    // 1. Возвращаем цветные эмодзи и разносим верхние плашки
+    const fixStyle = document.createElement('style');
+    fixStyle.textContent = `
+        body, h1, h2, h3, .btn-main, .lvl-num, .tab-btn, .hud, .btn-top, .hud-item {
+            font-family: 'Chakra Petch', 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', 'Segoe UI', sans-serif !important;
+        }
+        h1, h2, h3, .btn-main, .lvl-num, .tab-btn {
+            font-family: 'Russo One', 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif !important;
+        }
+        #event-banner {
+            top: 38px !important;
+            left: auto !important;
+            right: 12px !important;
+            transform: none !important;
+            font-size: 0.72rem !important;
+            padding: 4px 10px !important;
+        }
+    `;
+    document.head.appendChild(fixStyle);
+
+    // 2. Ставим ёлку на просторную площадку за снегоуборщиком (x: 920)
+    if (typeof nyTree !== 'undefined') {
+        nyTree.x = 920;
+        nyTree.y = 230;
+    }
+    const origStartHub = startHub;
+    startHub = function(roomNum = 1, keepSpec = false, spawnFromRight = false) {
+        origStartHub(roomNum, keepSpec, spawnFromRight);
+        if (roomNum === 1 && Array.isArray(hubWaypoints)) {
+            const wp = hubWaypoints.find(w => w.icon === '🎄');
+            if (wp) wp.x = 965;
+        }
+    };
+
+    // 3. Рисуем ёлку БЕЗ чёрного квадрата (прозрачный фон, видна сетка, город и падающий снег)
+    function renderSmoothTree(now) {
+        if (!gameRunning || gameMode !== 'hub' || hubRoom !== 1) return;
+        const tx = nyTree.x, ty = nyTree.y;
+        if (tx + 180 < cameraX || tx - 100 > cameraX + canvas.width) return;
+
+        ctx.save();
+        ctx.translate(-cameraX, -cameraY);
+
+        const cx = tx + 45;
+        drawSoftGlow(ctx, cx, ty + 85, 115, '#10b981', 0.22);
+        drawSoftGlow(ctx, cx, ty - 8, 42, '#ffd700', 0.45);
+
+        // Изогнутый ствол
+        const trunkGrad = ctx.createLinearGradient(tx + 34, 0, tx + 56, 0);
+        trunkGrad.addColorStop(0, '#451a03');
+        trunkGrad.addColorStop(0.5, '#78350f');
+        trunkGrad.addColorStop(1, '#290d02');
+        ctx.fillStyle = trunkGrad;
+        ctx.beginPath();
+        ctx.moveTo(tx + 36, ty + 135);
+        ctx.quadraticCurveTo(tx + 34, ty + 158, tx + 28, ty + 170);
+        ctx.lineTo(tx + 62, ty + 170);
+        ctx.quadraticCurveTo(tx + 56, ty + 158, tx + 54, ty + 135);
+        ctx.closePath();
+        ctx.fill();
+
+        // 4 пышных яруса лап
+        const tiers = [
+            { topY: ty + 92, botY: ty + 148, halfW: 56, c1: '#064e3b', c2: '#10b981' },
+            { topY: ty + 62, botY: ty + 114, halfW: 46, c1: '#065f46', c2: '#34d399' },
+            { topY: ty + 32, botY: ty + 80,  halfW: 35, c1: '#047857', c2: '#6ee7b7' },
+            { topY: ty + 2,  botY: ty + 46,  halfW: 23, c1: '#059669', c2: '#a7f3d0' }
+        ];
+
+        tiers.forEach(tr => {
+            const g = ctx.createRadialGradient(cx, tr.topY + 12, 4, cx, tr.botY, tr.halfW + 15);
+            g.addColorStop(0, tr.c2);
+            g.addColorStop(1, tr.c1);
+            ctx.fillStyle = g;
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = 'rgba(16, 185, 129, 0.45)';
+
+            ctx.beginPath();
+            ctx.moveTo(cx, tr.topY);
+            ctx.bezierCurveTo(cx + tr.halfW * 0.35, tr.topY + 18, cx + tr.halfW * 0.85, tr.botY - 14, cx + tr.halfW, tr.botY - 2);
+            const steps = 5;
+            for (let s = 0; s < steps; s++) {
+                const x1 = cx + tr.halfW - (s * (tr.halfW * 2) / steps);
+                const x2 = cx + tr.halfW - ((s + 1) * (tr.halfW * 2) / steps);
+                ctx.quadraticCurveTo((x1 + x2) / 2, tr.botY + 9, x2, tr.botY - 2);
+            }
+            ctx.bezierCurveTo(cx - tr.halfW * 0.85, tr.botY - 14, cx - tr.halfW * 0.35, tr.topY + 18, cx, tr.topY);
+            ctx.closePath();
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            ctx.strokeStyle = 'rgba(224, 242, 254, 0.75)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(cx - tr.halfW + 4, tr.botY - 2);
+            ctx.quadraticCurveTo(cx - tr.halfW * 0.5, tr.botY + 5, cx - tr.halfW * 0.2, tr.botY);
+            ctx.moveTo(cx + tr.halfW * 0.2, tr.botY);
+            ctx.quadraticCurveTo(cx + tr.halfW * 0.5, tr.botY + 5, cx + tr.halfW - 4, tr.botY - 2);
+            ctx.stroke();
+        });
+
+        // Гирлянды
+        const bulbCols = ['#ff007f', '#00f3ff', '#ffd700', '#a855f7', '#00ff66'];
+        [
+            { y1: ty + 42, y2: ty + 52, w: 18 },
+            { y1: ty + 72, y2: ty + 86, w: 29 },
+            { y1: ty + 104, y2: ty + 122, w: 40 }
+        ].forEach((gar, gi) => {
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(cx - gar.w, gar.y1);
+            ctx.quadraticCurveTo(cx, gar.y2 + 8, cx + gar.w, gar.y1 + 4);
+            ctx.stroke();
+
+            for (let b = 0; b <= 4; b++) {
+                const t = b / 4;
+                const bx = (cx - gar.w) * (1 - t) + (cx + gar.w) * t;
+                const by = gar.y1 * (1 - t) + (gar.y1 + 4) * t + Math.sin(t * Math.PI) * 9;
+                const col = bulbCols[(b + gi + Math.floor(now / 320)) % bulbCols.length];
+                drawSoftGlow(ctx, bx, by, 9, col, 0.85);
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(bx, by, 2.3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        });
+
+        // Звезда
+        const starPulse = 1 + Math.sin(now / 220) * 0.12;
+        ctx.save();
+        ctx.translate(cx, ty - 4);
+        ctx.scale(starPulse, starPulse);
+        ctx.fillStyle = '#ffd700';
+        ctx.shadowBlur = 18;
+        ctx.shadowColor = '#ffd700';
+        ctx.beginPath();
+        for (let p = 0; p < 10; p++) {
+            const rad = (p % 2 === 0) ? 11 : 4.5;
+            const ang = (p * Math.PI / 5) - Math.PI / 2;
+            if (p === 0) ctx.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+            else ctx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // Подарки с бантами
+        [
+            { x: tx + 6,  y: ty + 152, w: 20, h: 18, box: '#ef4444', rib: '#ffd700' },
+            { x: tx + 62, y: ty + 150, w: 22, h: 20, box: '#3b82f6', rib: '#00f3ff' },
+            { x: tx + 22, y: ty + 157, w: 16, h: 13, box: '#a855f7', rib: '#ffffff' }
+        ].forEach(gf => {
+            ctx.fillStyle = gf.box;
+            ctx.beginPath();
+            ctx.roundRect ? ctx.roundRect(gf.x, gf.y, gf.w, gf.h, 3) : ctx.rect(gf.x, gf.y, gf.w, gf.h);
+            ctx.fill();
+            ctx.fillStyle = gf.rib;
+            ctx.fillRect(gf.x + gf.w / 2 - 1.5, gf.y, 3, gf.h);
+            ctx.fillRect(gf.x, gf.y + gf.h / 2 - 1.5, gf.w, 3);
+        });
+
+        // Единая чистая надпись без наложений
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffd700';
+        ctx.font = "bold 12px 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif";
+        ctx.fillText(
+            saveData.nyGiftDay !== getDayKey()
+                ? '🎄 ЁЛКА 2027: ПОДАРОК +300 🪙 [E]'
+                : '🎄 С НОВЫМ ГОДОМ 2027! (Подарок забран)',
+            cx,
+            ty - 24
+        );
+        ctx.restore();
+    }
+
+    // 4. Подменяем draw так, чтобы базовый draw пропускал старую ёлку (через временный сдвиг nyTree.x)
+    const cleanBaseDraw = draw;
+    draw = function(now) {
+        const realTreeX = nyTree.x;
+        // Прячем старую треугольную ёлку за экран на время вызова базового draw
+        nyTree.x = -99999;
+
+        // Перехватываем fillRect, чтобы ни один предыдущий патч не рисовал чёрный квадрат на месте ёлки
+        const origFillRect = ctx.fillRect.bind(ctx);
+        ctx.fillRect = function(x, y, w, h) {
+            if (w === 120 && h === 195 && ctx.fillStyle === '#06060b') return;
+            if (w === 280 && h === 24 && ctx.fillStyle === '#06060b') return;
+            return origFillRect(x, y, w, h);
+        };
+
+        cleanBaseDraw(now);
+
+        ctx.fillRect = origFillRect;
+        nyTree.x = realTreeX;
+
+        // Рисуем новую ёлку поверх прозрачного фона
+        renderSmoothTree(now);
+    };
+})();
+// === ЧЕСТНЫЙ ПАТЧ: ХОВЕРБОРДЫ В ХАБЕ [V] + ЭМОЦИИ [1-4] + КОЛЕСО УДАЧИ + КАПСУЛЫ ЛУТА ===
+(function applyFairContentPatch() {
+    function ensureFairSave() {
+        if (!saveData.ownedBoards) saveData.ownedBoards = ['basic'];
+        if (!saveData.equippedBoard) saveData.equippedBoard = 'basic';
+        if (!saveData.lastFreeWheel) saveData.lastFreeWheel = 0;
+    }
+
+    // 1. НЕОНОВЫЕ ХОВЕРБОРДЫ (РАБОТАЮТ ТОЛЬКО В ХАБЕ ДЛЯ ЧЕСТНОСТИ)
+    const BOARDS = [
+        { id: 'basic', name: '🛹 Старт-Борд',     price: 0,    mult: 1.45, c1: '#00f3ff', c2: '#ffffff' },
+        { id: 'turbo', name: '⚡ Плазма-Скейт',   price: 2500, mult: 1.65, c1: '#ff007f', c2: '#b537f2' },
+        { id: 'gold',  name: '👑 Золотой Фантом', price: 8000, mult: 1.85, c1: '#ffd700', c2: '#ff6b00' }
+    ];
+    let boardActive = false;
+
+    function toggleHoverboard() {
+        if (gameMode !== 'hub' || !gameRunning || spectateTargetId || snowplow.driven || activeCart) return;
+        ensureFairSave();
+        boardActive = !boardActive;
+        if (boardActive) {
+            SFX.boost();
+            spawnParticles(player.x + player.w / 2, player.y + player.h, '#00f3ff', 16);
+            if (window.showCyberToast) showCyberToast('🛹 Ховерборд включён! ([V] убрать)', 'info');
+        } else {
+            SFX.slide();
+        }
+    }
+
+    // 2. СИСТЕМА ЖИВЫХ ЭМОЦИЙ НАД ПЕРСОНАЖЕМ [1-4]
+    const EMOTES = [
+        { key: 'Digit1', icon: '😎', label: '[1] Круто',  color: '#00f3ff' },
+        { key: 'Digit2', icon: '😂', label: '[2] Смех',   color: '#ffd700' },
+        { key: 'Digit3', icon: '❤️', label: '[3] Лайк',   color: '#ff007f' },
+        { key: 'Digit4', icon: '🔥', label: '[4] Огонь',  color: '#ff6b00' }
+    ];
+    let myActiveEmote = null;
+
+    function triggerEmote(emoteObj) {
+        if (!gameRunning || spectateTargetId) return;
+        myActiveEmote = { icon: emoteObj.icon, color: emoteObj.color, until: Date.now() + 3500 };
+        SFX.coin();
+        spawnParticles(player.x + player.w / 2, player.y - 10, emoteObj.color, 10);
+    }
+
+    // Передаём активную эмоцию по сети другим игрокам
+    const prevFetchEmote = window.fetch;
+    window.fetch = function(url, opts) {
+        if (typeof url === 'string' && url.includes(`/players/${myPlayerId}.json`) && opts && opts.method === 'PUT' && opts.body) {
+            try {
+                const payload = JSON.parse(opts.body);
+                payload.emote = (myActiveEmote && myActiveEmote.until > Date.now()) ? myActiveEmote.icon : '';
+                opts.body = JSON.stringify(payload);
+            } catch (e) {}
+        }
+        return prevFetchEmote.apply(this, arguments);
+    };
+
+    window.addEventListener('keydown', e => {
+        const a = document.activeElement;
+        if (a && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName)) return;
+        if (e.code === 'KeyV') toggleHoverboard();
+        const em = EMOTES.find(x => x.key === e.code);
+        if (em) triggerEmote(em);
+    });
+
+    // 3. ОКНО ГАРАЖА ХОВЕРБОРДОВ + КОЛЕСО УДАЧИ
+    const fairModal = document.createElement('div');
+    fairModal.id = 'fair-hub-screen';
+    fairModal.className = 'screen hidden';
+    fairModal.style.zIndex = '29';
+    fairModal.innerHTML = `
+        <div class="admin-box" style="border-color:#00f3ff;max-width:600px">
+            <h3 style="color:#00f3ff">🛹 ХОВЕРБОРДЫ ХАБА И 🎡 КОЛЕСО УДАЧИ</h3>
+            <div style="font-size:.76rem;color:#ffd700;font-weight:800">Баланс: <span id="fair-coins-lbl">0</span> 🪙</div>
+            
+            <div style="background:rgba(255,215,0,0.08);border:1.5px solid rgba(255,215,0,0.45);border-radius:10px;padding:10px;display:flex;flex-direction:column;align-items:center;gap:6px">
+                <div style="font-size:.82rem;font-weight:900;color:#ffd700">🎡 КОЛЕСО УДАЧИ (Бесплатно раз в час или за 400 🪙)</div>
+                <div id="wheel-display" style="font-size:1.15rem;font-weight:900;color:#00ff66;background:#05060b;border:1.5px solid #00f3ff;border-radius:8px;padding:8px 18px;min-width:260px">
+                    Готово к вращению!
+                </div>
+                <div style="display:flex;gap:8px">
+                    <button class="btn-main hub" id="btn-wheel-free" style="padding:6px 14px;font-size:.76rem">🎁 БЕСПЛАТНО (1 ЧАС)</button>
+                    <button class="btn-main shop" id="btn-wheel-paid" style="padding:6px 14px;font-size:.76rem">🪙 КРУТИТЬ ЗА 400 🪙</button>
+                </div>
+            </div>
+
+            <div style="font-size:.76rem;font-weight:900;color:#00f3ff;text-align:left;margin-top:4px">🛹 ГАРАЖ ХОВЕРБОРДОВ (Работают только в Хабе на [V]):</div>
+            <div id="fair-boards-list" class="admin-list" style="max-height:130px;gap:5px"></div>
+
+            <div style="font-size:.74rem;font-weight:900;color:#e879f9;text-align:left">😎 БЫСТРЫЕ ЭМОЦИИ (Клавиши 1, 2, 3, 4):</div>
+            <div id="fair-emotes-row" style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap"></div>
+
+            <button class="btn-back" id="btn-close-fair">Закрыть</button>
+        </div>
+    `;
+    document.querySelector('.canvas-container').appendChild(fairModal);
+    document.getElementById('btn-close-fair').onclick = () => { if (!wheelSpinning) fairModal.classList.add('hidden'); };
+
+    let wheelSpinning = false;
+    const WHEEL_PRIZES = [
+        { label: '🪙 +150 МОНЕТ',  coins: 150 },
+        { label: '🪙 +300 МОНЕТ',  coins: 300 },
+        { label: '🪙 +500 МОНЕТ',  coins: 500 },
+        { label: '💎 +800 МОНЕТ',  coins: 800 },
+        { label: '🔥 ДЖЕКПОТ +1500 🪙', coins: 1500 },
+        { label: '🍀 УТЕШИТЕЛЬНЫЙ +100 🪙', coins: 100 }
+    ];
+
+    function spinLuckWheel(isFree) {
+        if (wheelSpinning) return;
+        ensureFairSave();
+        const now = Date.now();
+        if (isFree) {
+            const leftMs = 3600000 - (now - (saveData.lastFreeWheel || 0));
+            if (leftMs > 0) {
+                const mins = Math.ceil(leftMs / 60000);
+                alert(`⏳ Бесплатная крутка будет доступна через ${mins} мин.`);
+                return;
+            }
+            saveData.lastFreeWheel = now;
+        } else {
+            if (saveData.coins < 400) { SFX.die(); alert('Недостаточно монет! Нужно 400 🪙'); return; }
+            saveData.coins -= 400;
+        }
+
+        saveProgress();
+        wheelSpinning = true;
+        const disp = document.getElementById('wheel-display');
+        let ticks = 0;
+        const totalTicks = 22;
+        const timer = setInterval(() => {
+            const rnd = WHEEL_PRIZES[Math.floor(Math.random() * WHEEL_PRIZES.length)];
+            disp.style.color = '#ffd700';
+            disp.textContent = rnd.label;
+            playTone(300 + ticks * 20, 'sine', 0.05, 0.04);
+            ticks++;
+            if (ticks >= totalTicks) {
+                clearInterval(timer);
+                wheelSpinning = false;
+                const win = WHEEL_PRIZES[Math.floor(Math.random() * WHEEL_PRIZES.length)];
+                saveData.coins += win.coins;
+                saveProgress();
+                SFX.win();
+                disp.style.color = '#00ff66';
+                disp.textContent = `🎉 ВЫПАЛО: ${win.label}`;
+                document.getElementById('fair-coins-lbl').textContent = saveData.coins;
+                if (window.showCyberToast) showCyberToast(`🎡 Колесо удачи: ${win.label}!`, 'success');
+            }
+        }, 85);
+    }
+
+    document.getElementById('btn-wheel-free').onclick = () => spinLuckWheel(true);
+    document.getElementById('btn-wheel-paid').onclick = () => spinLuckWheel(false);
+
+    function openFairScreen() {
+        if (!isLoggedIn || isBanned) return;
+        ensureFairSave();
+        document.getElementById('fair-coins-lbl').textContent = saveData.coins;
+
+        const bList = document.getElementById('fair-boards-list');
+        bList.innerHTML = '';
+        BOARDS.forEach(bd => {
+            const owned = saveData.ownedBoards.includes(bd.id);
+            const eq = saveData.equippedBoard === bd.id;
+            const row = document.createElement('div');
+            row.className = 'admin-row';
+            row.style.borderColor = eq ? '#00ff66' : 'rgba(0,243,255,0.35)';
+            row.innerHTML = `<div><strong style="color:${bd.c1}">${bd.name}</strong> <span style="color:#94a3b8;font-size:.68rem">(Скорость в Хабе x${bd.mult})</span></div>`;
+            const btn = document.createElement('button');
+            if (eq) {
+                btn.className = 'btn-unban'; btn.textContent = '✔ ВЫБРАНО'; btn.disabled = true;
+            } else if (owned) {
+                btn.className = 'btn-spec'; btn.textContent = 'ВЫБРАТЬ';
+                btn.onclick = () => { saveData.equippedBoard = bd.id; saveProgress(); openFairScreen(); };
+            } else {
+                btn.className = 'btn-gift'; btn.textContent = `КУПИТЬ (${bd.price} 🪙)`;
+                btn.onclick = () => {
+                    if (saveData.coins < bd.price) { SFX.die(); alert('Недостаточно монет!'); return; }
+                    saveData.coins -= bd.price;
+                    saveData.ownedBoards.push(bd.id);
+                    saveData.equippedBoard = bd.id;
+                    saveProgress(); SFX.win(); openFairScreen();
+                };
+            }
+            row.appendChild(btn);
+            bList.appendChild(row);
+        });
+
+        const emRow = document.getElementById('fair-emotes-row');
+        emRow.innerHTML = '';
+        EMOTES.forEach(em => {
+            const eb = document.createElement('button');
+            eb.className = 'btn-top';
+            eb.style.cssText = `border-color:${em.color};color:#fff;font-size:.82rem;padding:5px 10px`;
+            eb.textContent = `${em.icon} ${em.label}`;
+            eb.onclick = () => { fairModal.classList.add('hidden'); gameRunning = true; triggerEmote(em); };
+            emRow.appendChild(eb);
+        });
+
+        fairModal.classList.remove('hidden');
+    }
+
+    // Добавляем кнопку в меню "⚡ ЕЩЁ" и мобильную кнопку ховерборда
+    setTimeout(() => {
+        if (!document.getElementById('open-fair-btn')) {
+            const fBtn = document.createElement('button');
+            fBtn.id = 'open-fair-btn';
+            fBtn.className = 'btn-top';
+            fBtn.style.cssText = 'border-color:#00f3ff;color:#00f3ff;background:rgba(0,243,255,0.16)';
+            fBtn.textContent = '🛹 БОРДЫ И КОЛЕСО';
+            fBtn.onclick = openFairScreen;
+            const dropdown = document.getElementById('hud-more-dropdown');
+            const hudLeft = document.querySelector('.hud-left');
+            if (dropdown) dropdown.insertBefore(fBtn, dropdown.firstChild);
+            else if (hudLeft) hudLeft.appendChild(fBtn);
+        }
+
+        const touchRight = document.querySelector('.mobile-controls .touch-group:last-child');
+        if (touchRight && !document.getElementById('btn-mobile-board')) {
+            const mb = document.createElement('button');
+            mb.id = 'btn-mobile-board';
+            mb.className = 'touch-btn';
+            mb.style.cssText = 'width:58px;height:58px;font-size:1.2rem;border-color:#00f3ff;';
+            mb.textContent = '🛹';
+            mb.addEventListener('touchstart', e => { e.preventDefault(); toggleHoverboard(); }, { passive: false });
+            mb.addEventListener('mousedown', e => { e.preventDefault(); toggleHoverboard(); });
+            touchRight.insertBefore(mb, touchRight.firstChild);
+        }
+    }, 350);
+
+    // 4. ФИЗИКА ХОВЕРБОРДА (СТРОГО В ХАБЕ) И СПАВН КАПСУЛ ЛУТА
+    let lootCapsule = null;
+    let capsuleTimer = 300;
+
+    const origUpdate = update;
+    update = function(now) {
+        ensureFairSave();
+        const prevX = player.x;
+
+        origUpdate(now);
+
+        if (!gameRunning || spectateTargetId) return;
+
+        // Вне Хаба или при посадке в технику ховерборд всегда отключается
+        if (gameMode !== 'hub' || snowplow.driven || activeCart) {
+            boardActive = false;
+            return;
+        }
+
+        if (boardActive) {
+            const boardObj = BOARDS.find(b => b.id === saveData.equippedBoard) || BOARDS[0];
+            const extraMult = boardObj.mult - 1;
+            const dx = player.x - prevX;
+            if (Math.abs(dx) > 0.1) {
+                const solids = allSolidPlats();
+                player.x += dx * extraMult;
+                if (!activeCheats.noclip) {
+                    for (let pl of solids) {
+                        if (checkAABB(player, pl)) {
+                            player.x = dx > 0 ? pl.x - player.w : pl.x + pl.w;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (Math.random() < 0.65) {
+                spawnParticles(player.x + player.w / 2, player.y + player.h + 2, boardObj.c1, 1);
+            }
+        }
+
+        // Случайные Неоновые Капсулы Лута в Хабе
+        if (!lootCapsule) {
+            if (--capsuleTimer <= 0) {
+                const rx = 500 + Math.floor(Math.random() * (hubWidth - 1000));
+                const ry = (hubRoom === 3) ? 740 : 362;
+                const rw = 75 + Math.floor(Math.random() * 176);
+                lootCapsule = { x: rx, y: ry, reward: rw };
+                capsuleTimer = 3600;
+                if (window.showCyberToast) showCyberToast(`🔮 В Зале ${hubRoom} появилась Неоновая Капсула (+${rw} 🪙)! Ищи на радаре!`, 'warn');
+            }
+        } else if (checkAABB(player, { x: lootCapsule.x - 16, y: lootCapsule.y - 16, w: 32, h: 32 })) {
+            const rw = lootCapsule.reward;
+            saveData.coins += rw;
+            saveProgress();
+            SFX.win();
+            spawnParticles(lootCapsule.x, lootCapsule.y, '#e879f9', 35);
+            if (window.showCyberToast) showCyberToast(`🎉 Капсула открыта! Награда: +${rw} 🪙`, 'success');
+            lootCapsule = null;
+        }
+    };
+
+    // 5. ОТРИСОВКА ХОВЕРБОРДА, КАПСУЛЫ ЛУТА И ЭМОЦИЙ НАД ГОЛОВОЙ
+    const origDraw = draw;
+    draw = function(now) {
+        origDraw(now);
+        if (!gameRunning) return;
+
+        ctx.save();
+        ctx.translate(-cameraX, -cameraY);
+
+        // Ховерборд под ногами игрока в Хабе
+        if (boardActive && !spectateTargetId && gameMode === 'hub') {
+            const b = BOARDS.find(x => x.id === saveData.equippedBoard) || BOARDS[0];
+            const bx = player.x - 7, by = player.y + player.h - 2 + Math.sin(now / 90) * 1.5;
+            drawSoftGlow(ctx, player.x + player.w / 2, by + 3, 24, b.c1, 0.7);
+            ctx.fillStyle = b.c1;
+            ctx.beginPath();
+            ctx.roundRect ? ctx.roundRect(bx, by, player.w + 14, 6, 3) : ctx.rect(bx, by, player.w + 14, 6);
+            ctx.fill();
+            ctx.fillStyle = b.c2;
+            ctx.fillRect(bx + 6, by + 1.5, player.w + 2, 2.5);
+        }
+
+        // Неоновая Капсула в Хабе
+        if (gameMode === 'hub' && lootCapsule) {
+            const pulse = Math.sin(now / 150) * 4;
+            drawSoftGlow(ctx, lootCapsule.x, lootCapsule.y + pulse, 28, '#e879f9', 0.85);
+            ctx.fillStyle = '#3b0764';
+            ctx.strokeStyle = '#f0abfc';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(lootCapsule.x, lootCapsule.y + pulse, 13, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#ffd700';
+            ctx.font = "bold 12px 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif";
+            ctx.textAlign = 'center';
+            ctx.fillText('🔮', lootCapsule.x, lootCapsule.y + pulse + 4);
+        }
+
+        // Анимированные эмоции над головой (своя и у других игроков)
+        ctx.textAlign = 'center';
+        ctx.font = "22px 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif";
+        const bob = Math.sin(now / 140) * 4;
+        if (!spectateTargetId && myActiveEmote && myActiveEmote.until > Date.now()) {
+            ctx.fillText(myActiveEmote.icon, player.x + player.w / 2, player.y - 44 + bob);
+        }
+        for (let id in remotePlayers) {
+            const rp = remotePlayers[id];
+            if (rp.emote) {
+                ctx.fillText(rp.emote, rp.rx + 14, rp.ry - 44 + bob);
+            }
+        }
+
+        ctx.restore();
+
+        // Фиолетовая метка капсулы на мини-радаре Хаба
+        if (gameMode === 'hub' && !spectateTargetId && lootCapsule) {
+            const rw = 260, rh = 18, rx = 14, ry = 8;
+            const cx = rx + 4 + (Math.max(0, Math.min(hubWidth, lootCapsule.x)) / hubWidth) * (rw - 8);
+            ctx.save();
+            ctx.fillStyle = '#e879f9';
+            ctx.beginPath();
+            ctx.arc(cx, ry + rh / 2, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+    };
+})();
+// === ПАТЧ: СИСТЕМА КЛАНОВ (БАНД) + КАЗНА + ЗАХВАТ ТОЧКИ В ЗАЛЕ 2 ===
+(function applyClansAndCapturePatch() {
+    function ensureClanSave() {
+        if (!saveData.clanTag) saveData.clanTag = '';
+        if (!saveData.clanName) saveData.clanName = '';
+    }
+
+    // 1. Захват точки в центре Зала 2 (x: 7500)
+    const captureZone = { x: 7400, y: 290, w: 200, h: 110, ownerTag: 'НЕТ', progress: 0 };
+    let captureRewardTick = 0;
+
+    // 2. Модальное окно управления Кланом
+    const clanModal = document.createElement('div');
+    clanModal.id = 'clan-screen';
+    clanModal.className = 'screen hidden';
+    clanModal.style.zIndex = '29';
+    clanModal.innerHTML = `
+        <div class="admin-box" style="border-color:#ffd700;max-width:560px">
+            <h3 style="color:#ffd700">🛡️ НЕОНОВЫЕ КЛАНЫ (БАНДЫ)</h3>
+            <div id="clan-my-info" style="font-size:.8rem;color:#e2e8f0;background:rgba(255,215,0,0.08);border:1px solid rgba(255,215,0,0.35);border-radius:8px;padding:8px">
+                Загрузка информации о клане...
+            </div>
+            <div id="clan-create-box" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">
+                <input type="text" id="clan-tag-inp" class="nick-input" maxlength="4" style="max-width:90px;text-transform:uppercase" placeholder="ТЕГ (4)">
+                <input type="text" id="clan-name-inp" class="nick-input" maxlength="18" placeholder="Название клана...">
+                <button class="btn-gift" id="btn-create-clan">СОЗДАТЬ (5 000 🪙)</button>
+            </div>
+            <div id="clan-bank-box" class="hidden" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;align-items:center">
+                <input type="number" id="clan-deposit-inp" class="nick-input" style="max-width:110px" value="500" min="50">
+                <button class="btn-gift" id="btn-clan-deposit">+ В КАЗНУ</button>
+                <button class="btn-ban" id="btn-clan-leave">ВЫЙТИ ИЗ КЛАНА</button>
+            </div>
+            <div style="font-size:.75rem;font-weight:900;color:#00f3ff;text-align:left">🏆 СПИСОК КЛАНОВ СЕРВЕРА (Нажми, чтобы вступить):</div>
+            <div id="clan-list" class="admin-list" style="max-height:145px"></div>
+            <button class="btn-back" id="btn-close-clan">Закрыть</button>
+        </div>
+    `;
+    document.querySelector('.canvas-container').appendChild(clanModal);
+    document.getElementById('btn-close-clan').onclick = () => clanModal.classList.add('hidden');
+
+    async function refreshClanScreen() {
+        if (!isLoggedIn || isBanned) return;
+        ensureClanSave();
+        const infoEl = document.getElementById('clan-my-info');
+        const createBox = document.getElementById('clan-create-box');
+        const bankBox = document.getElementById('clan-bank-box');
+        const listEl = document.getElementById('clan-list');
+
+        const clansData = await fetch(`${DB_URL}/clans.json`).then(r => r.json()).catch(() => ({})) || {};
+        const myClan = saveData.clanTag ? clansData[saveData.clanTag] : null;
+
+        if (myClan) {
+            createBox.classList.add('hidden');
+            bankBox.classList.remove('hidden');
+            const mCount = myClan.members ? Object.keys(myClan.members).length : 1;
+            infoEl.innerHTML = `Ваш клан: <strong style="color:#ffd700">[${myClan.tag}] ${myClan.name}</strong> • Лидер: <b>${myClan.owner}</b><br>💰 Казна клана: <strong style="color:#00ff66">${myClan.bank || 0} 🪙</strong> • Участников: <b>${mCount}</b>`;
+        } else {
+            saveData.clanTag = '';
+            saveData.clanName = '';
+            createBox.classList.remove('hidden');
+            bankBox.classList.add('hidden');
+            infoEl.innerHTML = 'Вы не состоите в клане. Создайте свой за <b>5 000 🪙</b> или вступите в существующий ниже!';
+        }
+
+        listEl.innerHTML = '';
+        const arr = Object.values(clansData).filter(c => c && c.tag).sort((a, b) => (b.bank || 0) - (a.bank || 0));
+        if (!arr.length) {
+            listEl.innerHTML = '<div style="color:#94a3b8;font-size:.72rem">Кланов пока нет — стань первым лидером!</div>';
+            return;
+        }
+        arr.forEach(c => {
+            const row = document.createElement('div');
+            row.className = 'admin-row';
+            const isMine = saveData.clanTag === c.tag;
+            row.style.borderColor = isMine ? '#00ff66' : 'rgba(255,215,0,0.35)';
+            row.innerHTML = `<div><strong style="color:#ffd700">[${c.tag}]</strong> <b>${c.name}</b> <span style="color:#94a3b8;font-size:.68rem">(Лидер: ${c.owner} • Казна: ${c.bank || 0} 🪙)</span></div>`;
+            if (!saveData.clanTag) {
+                const jBtn = document.createElement('button');
+                jBtn.className = 'btn-spec';
+                jBtn.textContent = 'ВСТУПИТЬ';
+                jBtn.onclick = async () => {
+                    const sKey = toSafeKey(saveData.nickname);
+                    await fetch(`${DB_URL}/clans/${c.tag}/members/${sKey}.json`, { method: 'PUT', body: JSON.stringify(saveData.nickname) });
+                    saveData.clanTag = c.tag;
+                    saveData.clanName = c.name;
+                    saveProgress(); SFX.win(); refreshClanScreen();
+                };
+                row.appendChild(jBtn);
+            }
+            listEl.appendChild(row);
+        });
+    }
+
+    document.getElementById('btn-create-clan').onclick = async () => {
+        const tag = (document.getElementById('clan-tag-inp').value || '').trim().toUpperCase().replace(/[^A-ZА-Я0-9]/g, '');
+        const name = (document.getElementById('clan-name-inp').value || '').trim();
+        if (tag.length < 2 || name.length < 3) { alert('Укажи тег (2–4 символа) и название клана!'); return; }
+        if (saveData.coins < 5000) { SFX.die(); alert('Недостаточно монет! Нужно 5 000 🪙'); return; }
+
+        const existing = await fetch(`${DB_URL}/clans/${tag}.json`).then(r => r.json()).catch(() => null);
+        if (existing) { alert('Клан с таким тегом уже существует!'); return; }
+
+        saveData.coins -= 5000;
+        saveData.clanTag = tag;
+        saveData.clanName = name;
+        const sKey = toSafeKey(saveData.nickname);
+        await fetch(`${DB_URL}/clans/${tag}.json`, {
+            method: 'PUT',
+            body: JSON.stringify({ tag, name, owner: saveData.nickname, bank: 0, members: { [sKey]: saveData.nickname } })
+        });
+        saveProgress(); SFX.win(); refreshClanScreen();
+    };
+
+    document.getElementById('btn-clan-deposit').onclick = async () => {
+        const amt = parseInt(document.getElementById('clan-deposit-inp').value, 10) || 0;
+        if (!saveData.clanTag || amt <= 0 || saveData.coins < amt) { SFX.die(); alert('Проверьте сумму и баланс!'); return; }
+        saveData.coins -= amt;
+        saveProgress();
+        const curBank = (await fetch(`${DB_URL}/clans/${saveData.clanTag}/bank.json`).then(r => r.json()).catch(() => 0)) || 0;
+        await fetch(`${DB_URL}/clans/${saveData.clanTag}/bank.json`, { method: 'PUT', body: JSON.stringify(curBank + amt) });
+        SFX.coin(); refreshClanScreen();
+    };
+
+    document.getElementById('btn-clan-leave').onclick = async () => {
+        if (!saveData.clanTag) return;
+        const tag = saveData.clanTag;
+        const sKey = toSafeKey(saveData.nickname);
+        await fetch(`${DB_URL}/clans/${tag}/members/${sKey}.json`, { method: 'DELETE' });
+        saveData.clanTag = ''; saveData.clanName = '';
+        saveProgress(); SFX.die(); refreshClanScreen();
+    };
+
+    // Добавляем кнопку "🛡️ КЛАНЫ" в меню "⚡ ЕЩЁ"
+    setTimeout(() => {
+        if (!document.getElementById('open-clan-btn')) {
+            const cBtn = document.createElement('button');
+            cBtn.id = 'open-clan-btn';
+            cBtn.className = 'btn-top gold';
+            cBtn.textContent = '🛡️ КЛАНЫ И ЗАХВАТ';
+            cBtn.onclick = () => { refreshClanScreen(); clanModal.classList.remove('hidden'); };
+            const dropdown = document.getElementById('hud-more-dropdown');
+            const hudLeft = document.querySelector('.hud-left');
+            if (dropdown) dropdown.insertBefore(cBtn, dropdown.firstChild);
+            else if (hudLeft) hudLeft.appendChild(cBtn);
+        }
+    }, 450);
+
+    // Передаём тег клана по сети
+    const prevFetchClan = window.fetch;
+    window.fetch = function(url, opts) {
+        if (typeof url === 'string' && url.includes(`/players/${myPlayerId}.json`) && opts && opts.method === 'PUT' && opts.body) {
+            try {
+                const payload = JSON.parse(opts.body);
+                payload.clanTag = saveData.clanTag || '';
+                opts.body = JSON.stringify(payload);
+            } catch (e) {}
+        }
+        return prevFetchClan.apply(this, arguments);
+    };
+
+    // Логика захвата точки в Зале 2 (x: 7400..7600)
+    const origUpdateClan = update;
+    update = function(now) {
+        origUpdateClan(now);
+        if (!gameRunning || spectateTargetId) return;
+
+        if (gameMode === 'hub' && hubRoom === 2 && saveData.clanTag) {
+            if (checkAABB(player, captureZone)) {
+                if (captureZone.ownerTag !== saveData.clanTag) {
+                    captureZone.progress += 0.4;
+                    if (captureZone.progress >= 100) {
+                        captureZone.progress = 100;
+                        captureZone.ownerTag = saveData.clanTag;
+                        SFX.win();
+                        spawnParticles(captureZone.x + 100, captureZone.y + 40, '#ffd700', 40);
+                        if (window.showCyberToast) showCyberToast(`🚩 Клан [${saveData.clanTag}] захватил точку DM-Арены!`, 'success');
+                    }
+                }
+            }
+            if (captureZone.ownerTag === saveData.clanTag) {
+                captureRewardTick++;
+                if (captureRewardTick >= 600) { // каждые 10 сек удержания +15 монет
+                    captureRewardTick = 0;
+                    saveData.coins += 15;
+                    saveProgress();
+                    SFX.coin();
+                }
+            }
+        }
+    };
+
+    // Отрисовка зоны захвата в Зале 2 и тега клана над игроками
+    const origDrawClan = draw;
+    draw = function(now) {
+        origDrawClan(now);
+        if (!gameRunning) return;
+
+        ctx.save();
+        ctx.translate(-cameraX, -cameraY);
+
+        if (gameMode === 'hub' && hubRoom === 2) {
+            const z = captureZone;
+            ctx.strokeStyle = '#ffd700';
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(z.x, z.y, z.w, z.h);
+            ctx.fillStyle = 'rgba(255, 215, 0, 0.1)';
+            ctx.fillRect(z.x, z.y, z.w, z.h);
+
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#ffd700';
+            ctx.font = 'bold 12px sans-serif';
+            ctx.fillText(`🚩 ТОЧКА КЛАНОВ • КОНТРОЛЬ: [${z.ownerTag}] (${Math.floor(z.progress)}%)`, z.x + z.w / 2, z.y - 10);
+        }
+
+        // Клан-тег над головой
+        ctx.textAlign = 'center';
+        ctx.font = '900 10px sans-serif';
+        if (!spectateTargetId && saveData.clanTag) {
+            ctx.fillStyle = '#ffd700';
+            ctx.fillText(`[${saveData.clanTag}]`, player.x + player.w / 2, player.y - 54);
+        }
+        for (let id in remotePlayers) {
+            const rp = remotePlayers[id];
+            if (rp.clanTag) {
+                ctx.fillStyle = '#ffd700';
+                ctx.fillText(`[${rp.clanTag}]`, rp.rx + 14, rp.ry - 54);
+            }
+        }
+        ctx.restore();
+    };
+})();
+// === ИТОГОВЫЙ МЕГА-ПАТЧ: ТРЕЙД + КОСТИ + РЕЙД-БОСС + КВАРТИРА (25 000 🪙) + ГОНКИ НА БОРДАХ ===
+(function applyFiveUpdatesMegaPatch() {
+    const APT_PRICE = 25000;
+
+    function ensureMegaSave() {
+        if (!saveData.apartment) saveData.apartment = { owned: false, theme: '#00f3ff', bestRaceSec: 0 };
+    }
+
+    // 1. МОДАЛЬНОЕ ОКНО: ТРЕЙД, КОСТИ И НЕОН-КВАРТИРА
+    const megaModal = document.createElement('div');
+    megaModal.id = 'mega-social-screen';
+    megaModal.className = 'screen hidden';
+    megaModal.style.zIndex = '31';
+    megaModal.innerHTML = `
+        <div class="admin-box" style="border-color:#00f3ff;max-width:620px">
+            <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap">
+                <button class="tab-btn active" id="mtab-trade">🤝 ТРЕЙД</button>
+                <button class="tab-btn" id="mtab-dice">🎲 КОСТИ (PVP)</button>
+                <button class="tab-btn" id="mtab-apt">🏠 КВАРТИРА</button>
+            </div>
+
+            <!-- Вкладка ТРЕЙД -->
+            <div id="panel-trade" style="display:flex;flex-direction:column;gap:6px;margin-top:6px">
+                <div style="font-size:.75rem;color:#cbd5e1">Отправь обмен/подарок игроку онлайн (предмет и монеты спишутся у тебя и придут ему):</div>
+                <div class="admin-add-row">
+                    <select id="trade-player-sel" class="admin-select"></select>
+                    <select id="trade-item-sel" class="admin-select"></select>
+                    <input type="number" id="trade-coins-inp" class="nick-input" style="max-width:95px" value="0" min="0" placeholder="Монеты">
+                    <button class="btn-gift" id="btn-send-trade">ОТПРАВИТЬ</button>
+                </div>
+                <div style="font-size:.74rem;font-weight:900;color:#ffd700;text-align:left">📥 Входящие предложения обмена:</div>
+                <div id="trade-inbox-list" class="admin-list" style="max-height:140px"></div>
+            </div>
+
+            <!-- Вкладка КОСТИ -->
+            <div id="panel-dice" class="hidden" style="display:flex;flex-direction:column;gap:6px;margin-top:6px">
+                <div style="font-size:.75rem;color:#cbd5e1">Сыграй в кости (1–100) на монеты с любым игроком онлайн!</div>
+                <div class="admin-add-row">
+                    <select id="dice-player-sel" class="admin-select"></select>
+                    <input type="number" id="dice-bet-inp" class="nick-input" style="max-width:110px" value="500" min="50">
+                    <button class="btn-gift" id="btn-send-dice">🎲 БРОСИТЬ ВЫЗОВ</button>
+                </div>
+                <div style="font-size:.74rem;font-weight:900;color:#00ff66;text-align:left">🎲 Входящие вызовы на дуэль в кости:</div>
+                <div id="dice-inbox-list" class="admin-list" style="max-height:140px"></div>
+            </div>
+
+            <!-- Вкладка КВАРТИРА -->
+            <div id="panel-apt" class="hidden" style="display:flex;flex-direction:column;gap:8px;margin-top:6px">
+                <div id="apt-status-box" style="font-size:.8rem;color:#e2e8f0;background:rgba(0,243,255,0.08);border:1px solid rgba(0,243,255,0.35);border-radius:8px;padding:8px"></div>
+                <div id="apt-controls" class="hidden" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">
+                    <button class="btn-top" data-col="#00f3ff" style="border-color:#00f3ff;color:#00f3ff">💎 Кибер-Неон</button>
+                    <button class="btn-top" data-col="#ff007f" style="border-color:#ff007f;color:#ff007f">🌸 Неон-Розовый</button>
+                    <button class="btn-top" data-col="#ffd700" style="border-color:#ffd700;color:#ffd700">👑 Золотой Люкс</button>
+                    <button class="btn-top" data-col="#00ff66" style="border-color:#00ff66;color:#00ff66">🔋 Матрица</button>
+                    <button class="btn-main hub" id="btn-enter-apt" style="padding:6px 14px;font-size:.76rem">🚪 ВОЙТИ В КВАРТИРУ</button>
+                </div>
+            </div>
+
+            <button class="btn-back" id="btn-close-mega" style="margin-top:6px">Закрыть</button>
+        </div>
+    `;
+    document.querySelector('.canvas-container').appendChild(megaModal);
+    document.getElementById('btn-close-mega').onclick = () => megaModal.classList.add('hidden');
+
+    function switchMegaTab(tab) {
+        ['trade', 'dice', 'apt'].forEach(t => {
+            document.getElementById('mtab-' + t).classList.toggle('active', t === tab);
+            document.getElementById('panel-' + t).classList.toggle('hidden', t !== tab);
+        });
+        refreshMegaModal();
+    }
+    ['trade', 'dice', 'apt'].forEach(t => document.getElementById('mtab-' + t).onclick = () => switchMegaTab(t));
+
+    async function refreshMegaModal() {
+        if (!isLoggedIn || isBanned) return;
+        ensureMegaSave();
+        const others = allOnlinePlayers.filter(p => p.name && p.name !== saveData.nickname);
+
+        ['trade-player-sel', 'dice-player-sel'].forEach(selId => {
+            const sel = document.getElementById(selId);
+            sel.innerHTML = others.length ? '' : '<option value="">Нет игроков онлайн</option>';
+            others.forEach(p => {
+                const o = document.createElement('option');
+                o.value = p.name;
+                o.textContent = `${p.name} (#${p.uid || p.oid || '?'})`;
+                sel.appendChild(o);
+            });
+        });
+
+        const itemSel = document.getElementById('trade-item-sel');
+        itemSel.innerHTML = '<option value="">Только монеты (без предмета)</option>';
+        (saveData.ownedSkins || []).filter(id => id !== 'cyan').forEach(id => {
+            const sk = SKINS.find(s => s.id === id);
+            if (sk) { const o = document.createElement('option'); o.value = 'skin:' + id; o.textContent = 'Скин: ' + sk.name; itemSel.appendChild(o); }
+        });
+        (saveData.ownedPets || []).filter(id => id !== 'none').forEach(id => {
+            const pt = PETS.find(p => p.id === id);
+            if (pt) { const o = document.createElement('option'); o.value = 'pet:' + id; o.textContent = 'Питомец: ' + pt.name; itemSel.appendChild(o); }
+        });
+
+        const sKey = toSafeKey(saveData.nickname);
+        const [trades, dices] = await Promise.all([
+            fetch(`${DB_URL}/trades/${sKey}.json`).then(r => r.json()).catch(() => ({})),
+            fetch(`${DB_URL}/diceChallenges/${sKey}.json`).then(r => r.json()).catch(() => ({}))
+        ]);
+
+        const tList = document.getElementById('trade-inbox-list');
+        tList.innerHTML = '';
+        const tEntries = Object.entries(trades || {}).filter(([, v]) => v && v.from);
+        if (!tEntries.length) tList.innerHTML = '<div style="color:#64748b;font-size:.72rem">Нет входящих предложений</div>';
+        tEntries.forEach(([k, tr]) => {
+            const row = document.createElement('div');
+            row.className = 'admin-row';
+            row.innerHTML = `<div>От <strong>${tr.from}</strong>: <span style="color:#ffd700">${tr.label}</span></div>`;
+            const accBtn = document.createElement('button');
+            accBtn.className = 'btn-unban'; accBtn.textContent = '✔ ПРИНЯТЬ';
+            accBtn.onclick = async () => {
+                await fetch(`${DB_URL}/trades/${sKey}/${k}.json`, { method: 'DELETE' });
+                if (tr.coins > 0) saveData.coins += tr.coins;
+                if (tr.itemType === 'skin' && tr.itemId && !saveData.ownedSkins.includes(tr.itemId)) saveData.ownedSkins.push(tr.itemId);
+                if (tr.itemType === 'pet' && tr.itemId && !saveData.ownedPets.includes(tr.itemId)) saveData.ownedPets.push(tr.itemId);
+                saveProgress(); SFX.win();
+                if (window.showCyberToast) showCyberToast(`🤝 Обмен от ${tr.from} принят!`, 'success');
+                refreshMegaModal();
+            };
+            row.appendChild(accBtn);
+            tList.appendChild(row);
+        });
+
+        const dList = document.getElementById('dice-inbox-list');
+        dList.innerHTML = '';
+        const dEntries = Object.entries(dices || {}).filter(([, v]) => v && v.from);
+        if (!dEntries.length) dList.innerHTML = '<div style="color:#64748b;font-size:.72rem">Нет вызовов в кости</div>';
+        dEntries.forEach(([k, dc]) => {
+            const row = document.createElement('div');
+            row.className = 'admin-row';
+            row.innerHTML = `<div>Вызов от <strong>${dc.from}</strong> • Ставка: <span style="color:#ffd700">${dc.bet} 🪙</span></div>`;
+            const playBtn = document.createElement('button');
+            playBtn.className = 'btn-gift'; playBtn.textContent = '🎲 ПРИНЯТЬ И БРОСИТЬ';
+            playBtn.onclick = async () => {
+                if (saveData.coins < dc.bet) { SFX.die(); alert('Недостаточно монет для принятия ставки!'); return; }
+                await fetch(`${DB_URL}/diceChallenges/${sKey}/${k}.json`, { method: 'DELETE' });
+                const myRoll = 1 + Math.floor(Math.random() * 100);
+                const oppRoll = 1 + Math.floor(Math.random() * 100);
+                if (myRoll >= oppRoll) {
+                    saveData.coins += dc.bet;
+                    saveProgress(); SFX.win();
+                    alert(`🎉 ПОБЕДА В КОСТИ! Твой бросок: ${myRoll} vs ${dc.from}: ${oppRoll}. Выигрыш: +${dc.bet} 🪙!`);
+                } else {
+                    saveData.coins -= dc.bet;
+                    saveProgress(); SFX.die();
+                    await fetch(`${DB_URL}/gifts/${toSafeKey(dc.from)}.json`, {
+                        method: 'POST',
+                        body: JSON.stringify({ type: 'coins', amount: dc.bet * 2, ts: Date.now() })
+                    });
+                    alert(`😢 ПРОИГРЫШ В КОСТИ! Твой бросок: ${myRoll} vs ${dc.from}: ${oppRoll}. Потеряно ${dc.bet} 🪙.`);
+                }
+                refreshMegaModal();
+            };
+            row.appendChild(playBtn);
+            dList.appendChild(row);
+        });
+
+        // Обновление вкладки Квартиры (цена 25 000 🪙)
+        const aptBox = document.getElementById('apt-status-box');
+        const aptCtrl = document.getElementById('apt-controls');
+        if (!saveData.apartment.owned) {
+            aptCtrl.classList.add('hidden');
+            aptBox.innerHTML = `У вас ещё нет личной Неон-Квартиры.<br>Цена покупки: <strong style="color:#ffd700">25 000 🪙</strong> <button class="btn-gift" id="btn-buy-apt" style="margin-left:8px">КУПИТЬ КВАРТИРУ</button>`;
+            document.getElementById('btn-buy-apt').onclick = () => {
+                if (saveData.coins < APT_PRICE) { SFX.die(); alert('Недостаточно монет! Нужно 25 000 🪙'); return; }
+                saveData.coins -= APT_PRICE;
+                saveData.apartment.owned = true;
+                saveProgress(); SFX.win(); refreshMegaModal();
+            };
+        } else {
+            aptCtrl.classList.remove('hidden');
+            const trophies = (saveData.defeatedBosses || []).length;
+            aptBox.innerHTML = `🏠 Ваша Неон-Квартира активна! Выберите цвет неона стен или войдите внутрь.<br>🏆 Выставлено кубков за боссов: <strong style="color:#ffd700">${trophies} / 11</strong>`;
+        }
+    }
+
+    // Отправка Трейда
+    document.getElementById('btn-send-trade').onclick = async () => {
+        const target = document.getElementById('trade-player-sel').value;
+        const itemVal = document.getElementById('trade-item-sel').value;
+        const coins = parseInt(document.getElementById('trade-coins-inp').value, 10) || 0;
+        if (!target) { alert('Выбери игрока онлайн!'); return; }
+        if (!itemVal && coins <= 0) { alert('Выбери предмет или сумму монет!'); return; }
+        if (coins > saveData.coins) { SFX.die(); alert('Недостаточно монет!'); return; }
+
+        let itemType = '', itemId = '', labelParts = [];
+        if (coins > 0) { saveData.coins -= coins; labelParts.push(`${coins} 🪙`); }
+        if (itemVal) {
+            const [t, id] = itemVal.split(':');
+            itemType = t; itemId = id;
+            if (t === 'skin') {
+                saveData.ownedSkins = saveData.ownedSkins.filter(x => x !== id);
+                if (saveData.equippedSkin === id) saveData.equippedSkin = 'cyan';
+                const sk = SKINS.find(s => s.id === id);
+                labelParts.push(`Скин «${sk ? sk.name : id}»`);
+            } else if (t === 'pet') {
+                saveData.ownedPets = saveData.ownedPets.filter(x => x !== id);
+                if (saveData.equippedPet === id) saveData.equippedPet = 'none';
+                const pt = PETS.find(p => p.id === id);
+                labelParts.push(`Питомец «${pt ? pt.name : id}»`);
+            }
+        }
+        saveProgress();
+        await fetch(`${DB_URL}/trades/${toSafeKey(target)}.json`, {
+            method: 'POST',
+            body: JSON.stringify({ from: saveData.nickname, coins, itemType, itemId, label: labelParts.join(' + '), ts: Date.now() })
+        });
+        SFX.coin();
+        if (window.showCyberToast) showCyberToast(`🤝 Предложение отправлено игроку ${target}!`, 'success');
+        refreshMegaModal();
+    };
+
+    // Отправка вызова в Кости
+    document.getElementById('btn-send-dice').onclick = async () => {
+        const target = document.getElementById('dice-player-sel').value;
+        const bet = parseInt(document.getElementById('dice-bet-inp').value, 10) || 0;
+        if (!target || bet < 50) { alert('Выбери игрока и ставку от 50 🪙!'); return; }
+        if (saveData.coins < bet) { SFX.die(); alert('Недостаточно монет для ставки!'); return; }
+        saveData.coins -= bet;
+        saveProgress();
+        await fetch(`${DB_URL}/diceChallenges/${toSafeKey(target)}.json`, {
+            method: 'POST',
+            body: JSON.stringify({ from: saveData.nickname, bet, ts: Date.now() })
+        });
+        SFX.coin();
+        if (window.showCyberToast) showCyberToast(`🎲 Вызов на ${bet} 🪙 отправлен ${target}!`, 'info');
+        refreshMegaModal();
+    };
+
+    // Смена цвета квартиры и вход в неё
+    megaModal.querySelectorAll('[data-col]').forEach(btn => {
+        btn.onclick = () => {
+            ensureMegaSave();
+            saveData.apartment.theme = btn.dataset.col;
+            saveProgress(); SFX.coin();
+            if (gameMode === 'apartment') levelTheme = saveData.apartment.theme;
+        };
+    });
+
+    function enterApartment() {
+        ensureMegaSave();
+        if (!saveData.apartment.owned) return;
+        megaModal.classList.add('hidden');
+        gameMode = 'apartment';
+        levelTheme = saveData.apartment.theme || '#00f3ff';
+        boss = null; goal = null;
+        platforms = [
+            { x: 0, y: 400, w: 1100, h: 200 },
+            { x: 0, y: -150, w: 24, h: 570 },
+            { x: 1076, y: -150, w: 24, h: 570 },
+            { x: 180, y: 270, w: 240, h: 16 },
+            { x: 680, y: 270, w: 240, h: 16 }
+        ];
+        movingPlats = []; fallingPlats = []; hazards = []; coins = []; bouncePads = []; boostPads = []; portals = [];
+        resetPlayer(200, 320);
+        modeHud.innerHTML = `🏠 КВАРТИРА: <span>${saveData.nickname}</span>`;
+        gameRunning = true;
+    }
+    document.getElementById('btn-enter-apt').onclick = enterApartment;
+
+    // Добавляем кнопку в меню "⚡ ЕЩЁ"
+    setTimeout(() => {
+        if (!document.getElementById('open-mega-btn')) {
+            const mBtn = document.createElement('button');
+            mBtn.id = 'open-mega-btn';
+            mBtn.className = 'btn-top';
+            mBtn.style.cssText = 'border-color:#00ff66;color:#00ff66;background:rgba(0,255,102,0.16)';
+            mBtn.textContent = '🤝 ТРЕЙД / 🎲 КОСТИ / 🏠 ДОМ';
+            mBtn.onclick = () => { refreshMegaModal(); megaModal.classList.remove('hidden'); };
+            const dropdown = document.getElementById('hud-more-dropdown');
+            const hudLeft = document.querySelector('.hud-left');
+            if (dropdown) dropdown.insertBefore(mBtn, dropdown.firstChild);
+            else if (hudLeft) hudLeft.appendChild(mBtn);
+        }
+    }, 500);
+
+    // 2. МИРОВОЙ РЕЙД-БОСС В ЗАЛЕ 2 (x: 7450, y: 165)
+    const raidBoss = { x: 7450, y: 165, w: 96, h: 96, hp: 3000, maxHp: 3000, active: true, respawnTimer: 0 };
+
+    // 3. ГОНКИ НА ХОВЕРБОРДАХ С ЧЕКПОИНТАМИ В ЗАЛЕ 4
+    const raceStartGate = { x: 340, y: 310, w: 54, h: 90 };
+    let raceState = { active: false, startTime: 0, nextCp: 0, checkpoints: [] };
+
+    function startHoverboardRace() {
+        raceState.active = true;
+        raceState.startTime = Date.now();
+        raceState.nextCp = 0;
+        raceState.checkpoints = [];
+        for (let i = 1; i <= 12; i++) {
+            raceState.checkpoints.push({ x: 340 + i * 1150, y: i % 2 === 0 ? 340 : 230, passed: false });
+        }
+        SFX.boost();
+        if (window.showCyberToast) showCyberToast('🏎️ ГОНКА НАЧАЛАСЬ! Жми [V] для ховерборда и лети через 12 колец!', 'warn');
+    }
+
+    const origInteract = interactHub;
+    interactHub = function() {
+        if (gameMode === 'hub' && hubRoom === 4 && checkAABB(player, raceStartGate)) {
+            startHoverboardRace();
+            return;
+        }
+        return origInteract();
+    };
+
+    const origUpdateMega = update;
+    update = function(now) {
+        origUpdateMega(now);
+        if (!gameRunning || spectateTargetId) return;
+
+        if (!raidBoss.active && --raidBoss.respawnTimer <= 0) {
+            raidBoss.active = true;
+            raidBoss.hp = raidBoss.maxHp;
+        }
+        if (gameMode === 'hub' && hubRoom === 2 && raidBoss.active) {
+            raidBoss.y = 165 + Math.sin(now / 320) * 35;
+        }
+
+        if (gameMode === 'hub' && hubRoom === 4 && raceState.active) {
+            const cp = raceState.checkpoints[raceState.nextCp];
+            if (cp && Math.hypot((player.x + 14) - cp.x, (player.y + 23) - cp.y) < 55) {
+                cp.passed = true;
+                raceState.nextCp++;
+                SFX.coin();
+                spawnParticles(cp.x, cp.y, '#00ff66', 18);
+                if (raceState.nextCp >= raceState.checkpoints.length) {
+                    raceState.active = false;
+                    const sec = ((Date.now() - raceState.startTime) / 1000).toFixed(2);
+                    ensureMegaSave();
+                    let bonusText = '';
+                    if (!saveData.apartment.bestRaceSec || Number(sec) < saveData.apartment.bestRaceSec) {
+                        saveData.apartment.bestRaceSec = Number(sec);
+                        saveData.coins += 250;
+                        bonusText = ' 🏆 НОВЫЙ РЕКОРД (+250 🪙)!';
+                    } else {
+                        saveData.coins += 80;
+                        bonusText = ' (+80 🪙)';
+                    }
+                    saveProgress(); SFX.win();
+                    if (window.showCyberToast) showCyberToast(`🏁 Финиш за ${sec} сек!${bonusText}`, 'success');
+                }
+            }
+        } else if (gameMode !== 'hub' || hubRoom !== 4) {
+            raceState.active = false;
+        }
+    };
+
+    const origPerformAttack = performHubAttack;
+    performHubAttack = function() {
+        origPerformAttack();
+        if (gameMode === 'hub' && hubRoom === 2 && raidBoss.active) {
+            const w = getCurWeapon();
+            const dist = Math.hypot((player.x + 14) - (raidBoss.x + 48), (player.y + 23) - (raidBoss.y + 48));
+            if (dist <= w.range + 90) {
+                raidBoss.hp -= w.dmg;
+                saveData.coins += 5;
+                spawnParticles(raidBoss.x + 48, raidBoss.y + 48, '#ef4444', 16);
+                if (raidBoss.hp <= 0) {
+                    raidBoss.active = false;
+                    raidBoss.respawnTimer = 3600;
+                    saveData.coins += 500;
+                    saveProgress(); SFX.win();
+                    if (window.showCyberToast) showCyberToast('👹 МИРОВОЙ РЕЙД-БОСС ПОВЕРЖЕН! Награда: +500 🪙!', 'success');
+                }
+            }
+        }
+    };
+
+    const origDrawMega = draw;
+    draw = function(now) {
+        origDrawMega(now);
+        if (!gameRunning) return;
+
+        ctx.save();
+        ctx.translate(-cameraX, -cameraY);
+
+        // Рейд-Босс в Зале 2
+        if (gameMode === 'hub' && hubRoom === 2 && raidBoss.active) {
+            drawSoftGlow(ctx, raidBoss.x + 48, raidBoss.y + 48, 85, '#ef4444', 0.45);
+            ctx.fillStyle = '#18181b';
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 3.5;
+            ctx.fillRect(raidBoss.x, raidBoss.y, raidBoss.w, raidBoss.h);
+            ctx.strokeRect(raidBoss.x, raidBoss.y, raidBoss.w, raidBoss.h);
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(raidBoss.x + 18, raidBoss.y + 30, 22, 12);
+            ctx.fillRect(raidBoss.x + 56, raidBoss.y + 30, 22, 12);
+
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(raidBoss.x - 12, raidBoss.y - 26, 120, 10);
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(raidBoss.x - 12, raidBoss.y - 26, 120 * (raidBoss.hp / raidBoss.maxHp), 10);
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#ffd700';
+            ctx.font = 'bold 12px sans-serif';
+            ctx.fillText(`👹 РЕЙД-БОСС (${raidBoss.hp}/${raidBoss.maxHp} HP) • Бей [G] (+5 🪙/удар)`, raidBoss.x + 48, raidBoss.y - 34);
+        }
+
+        // Старт и Кольца Гонки в Зале 4
+        if (gameMode === 'hub' && hubRoom === 4) {
+            ctx.strokeStyle = '#00ff66';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(raceStartGate.x, raceStartGate.y, raceStartGate.w, raceStartGate.h);
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#00ff66';
+            ctx.font = 'bold 12px sans-serif';
+            ctx.fillText('🏎️ СТАРТ ГОНКИ НА БОРДАХ [E]', raceStartGate.x + 27, raceStartGate.y - 10);
+
+            if (raceState.active) {
+                raceState.checkpoints.forEach((cp, idx) => {
+                    if (cp.passed) return;
+                    const isNext = (idx === raceState.nextCp);
+                    ctx.strokeStyle = isNext ? '#ffd700' : 'rgba(0, 243, 255, 0.35)';
+                    ctx.lineWidth = isNext ? 4 : 2;
+                    ctx.beginPath();
+                    ctx.arc(cp.x, cp.y, 34, 0, Math.PI * 2);
+                    ctx.stroke();
+                    if (isNext) {
+                        ctx.fillStyle = '#ffd700';
+                        ctx.fillText(`КОЛЬЦО ${idx + 1}/12`, cp.x, cp.y - 42);
+                    }
+                });
+            }
+        }
+
+        // Интерьер и кубки в Квартире
+        if (gameMode === 'apartment') {
+            ctx.textAlign = 'center';
+            ctx.fillStyle = levelTheme;
+            ctx.font = 'bold 16px sans-serif';
+            ctx.fillText(`🏠 ЛИЧНАЯ СТУДИЯ ${saveData.nickname} • [M] или МЕНЮ чтобы выйти`, 550, 70);
+
+            const trophies = (saveData.defeatedBosses || []).length;
+            for (let t = 0; t < trophies; t++) {
+                const tx = 210 + t * 65;
+                ctx.fillStyle = '#ffd700';
+                ctx.font = '22px sans-serif';
+                ctx.fillText('🏆', tx, 260);
+            }
+        }
+
+        ctx.restore();
+
+        if (gameMode === 'hub' && hubRoom === 4 && raceState.active) {
+            const elapsed = ((Date.now() - raceState.startTime) / 1000).toFixed(1);
+            ctx.save();
+            ctx.fillStyle = '#ffd700';
+            ctx.font = "900 15px 'Russo One', sans-serif";
+            ctx.textAlign = 'center';
+            ctx.fillText(`⏱️ ГОНКА: ${elapsed}с • КОЛЬЦО ${raceState.nextCp}/12`, canvas.width / 2, 54);
+            ctx.restore();
+        }
+    };
+})();
+// === ФИКС-ПАТЧ: КОМПАКТНОЕ МЕНЮ "ЕЩЁ" В 2 КОЛОНКИ БЕЗ РАСТЯГИВАНИЯ ===
+(function makeHudDropdownCompact() {
+    const compactCss = document.createElement('style');
+    compactCss.textContent = `
+        #hud-more-dropdown {
+            display: grid !important;
+            grid-template-columns: repeat(2, minmax(145px, 1fr)) !important;
+            gap: 5px !important;
+            width: 320px !important;
+            max-width: 92vw !important;
+            max-height: 70vh !important;
+            overflow-y: auto !important;
+            padding: 7px !important;
+            left: 0 !important;
+        }
+        #hud-more-dropdown.hidden {
+            display: none !important;
+        }
+        #hud-more-dropdown .btn-top {
+            padding: 5px 7px !important;
+            font-size: 0.68rem !important;
+            line-height: 1.15 !important;
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+            text-align: left !important;
+        }
+        /* Широкую кнопку Трейд / Кости / Дом растягиваем на всю ширину верха меню */
+        #open-mega-btn {
+            grid-column: span 2 !important;
+            text-align: center !important;
+        }
+    `;
+    document.head.appendChild(compactCss);
+
+    // Автоматически закрываем список при клике на любую кнопку внутри
+    const dd = document.getElementById('hud-more-dropdown');
+    if (dd) {
+        dd.addEventListener('click', e => {
+            if (e.target.closest('button')) {
+                dd.classList.add('hidden');
+            }
+        });
+    }
+})();
+ы
 </script>
 </body>
 </html>
