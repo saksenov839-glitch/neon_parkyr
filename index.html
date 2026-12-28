@@ -3785,7 +3785,7 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
     const OWNER = 'cepe\u0433a228';
     const PROTECTED_NICKS = [OWNER, 'Granata3491'];
     const DEFAULT_JR_ADMINS = ['лёля', 'леля', 'granata3491'];
-    const CLIENT_VERSION = 115; // <-- Меняй на +1 (116, 117...) при каждом следующем обновлении
+    const CLIENT_VERSION = 117; // <-- Меняй на +1 (116, 117...) при каждом следующем обновлении
 
     window.ADMIN_SECRET = 'DISABLED_ADMIN_KEY';
     window.MODER_SECRET = 'DISABLED_MODER_KEY';
@@ -4272,6 +4272,154 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         return data;
     };
 })();
+       // 9. ИСПРАВЛЕНИЕ КНОПКИ "СНЯТЬ ЧИТЫ" В АДМИНКЕ (ПОИСК ПО ТЕКСТУ КНОПКИ)
+    const prevAdminRevokeInit = openAdminPanel;
+    openAdminPanel = async function() {
+        await prevAdminRevokeInit();
+        const adminBox = document.querySelector('#admin-screen .admin-box');
+        if (!adminBox) return;
+
+        // Находим кнопку по тексту "СНЯТЬ ЧИТЫ" или "ЗАБРАТЬ ЧИТЫ"
+        const revokeBtn = Array.from(adminBox.querySelectorAll('button')).find(b => {
+            const txt = (b.textContent || '').toUpperCase();
+            return txt.includes('СНЯТЬ ЧИТ') || txt.includes('ЗАБРАТЬ ЧИТ') || txt.includes('УБРАТЬ ЧИТ');
+        });
+
+        if (revokeBtn) {
+            revokeBtn.disabled = false;
+            revokeBtn.style.pointerEvents = 'auto';
+            revokeBtn.onclick = async (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (adminRole !== 'main') return alert('⛔ Только Главный админ может снимать читы!');
+
+                // Ищем поле ввода ника игрока в админке
+                const nickInput = document.getElementById('admin-target-nick')
+                    || adminBox.querySelector('input[placeholder*="ник" i], input[placeholder*="Ник" i]');
+                const targetNick = (nickInput ? nickInput.value : '').trim();
+                if (!targetNick) return alert('⚠️ Сначала впишите или выберите ник игрока!');
+
+                const sKey = toSafeKey(targetNick);
+                await Promise.all([
+                    fetch(`${DB_URL}/accounts/${sKey}/unlockedCheats.json`, { method: 'DELETE' }),
+                    fetch(`${DB_URL}/accounts/${sKey}/cheats.json`, { method: 'DELETE' }),
+                    fetch(`${DB_URL}/gifts/${sKey}.json`, {
+                        method: 'POST',
+                        body: JSON.stringify({ type: 'revoke_cheats', from: saveData.nickname, ts: Date.now() })
+                    })
+                ]);
+
+                if (saveData && saveData.nickname === targetNick) {
+                    saveData.unlockedCheats = {};
+                    Object.keys(activeCheats).forEach(k => activeCheats[k] = false);
+                    saveProgress();
+                    if (typeof renderCheatsList === 'function') renderCheatsList();
+                }
+
+                SFX.die();
+                alert(`✅ Все читы у игрока ${targetNick} полностью сняты и удалены из базы!`);
+            };
+        }
+    };
+
+    // Мгновенно отключаем читы у игрока в онлайне, если админ нажал "Снять читы"
+    setInterval(async () => {
+        if (!isLoggedIn || !saveData || !saveData.nickname) return;
+        try {
+            const sKey = toSafeKey(saveData.nickname);
+            const accCheats = await fetch(`${DB_URL}/accounts/${sKey}/unlockedCheats.json`).then(r => r.json());
+            const hasAnyActive = Object.values(activeCheats || {}).some(Boolean);
+            if (!accCheats && hasAnyActive && saveData.nickname !== OWNER) {
+                saveData.unlockedCheats = {};
+                Object.keys(activeCheats).forEach(k => activeCheats[k] = false);
+                saveProgress();
+                if (typeof renderCheatsList === 'function') renderCheatsList();
+                alert('⚠️ Администратор забрал у вас доступ к читам!');
+            }
+        } catch (e) {}
+    }, 6000);
+    // 10. АВТОМАТИЧЕСКАЯ РАЗБЛОКИРОВКА ЗВУКА НА ТЕЛЕФОНАХ (IOS / ANDROID)
+    (function unlockMobileAudio() {
+        function resumeAllAudio() {
+            // 1. Находим AudioContext игры (как бы он ни назывался в коде: audioCtx, actx, ctxAudio и т.д.)
+            const possibleCtx = [window.audioCtx, window.actx, window.audioContext, window.SFX && window.SFX.ctx];
+            possibleCtx.forEach(c => {
+                if (c && typeof c.resume === 'function' && c.state !== 'running') {
+                    c.resume().catch(() => {});
+                }
+            });
+
+            // 2. Проигрываем бесшумный буфер на 1 миллисекунду для разблокировки Safari на iPhone
+            try {
+                const CtxClass = window.AudioContext || window.webkitAudioContext;
+                if (CtxClass && !window._mobileAudioUnlocked) {
+                    const tmpCtx = new CtxClass();
+                    if (tmpCtx.state === 'suspended') tmpCtx.resume();
+                    const buf = tmpCtx.createBuffer(1, 1, 22050);
+                    const src = tmpCtx.createBufferSource();
+                    src.buffer = buf;
+                    src.connect(tmpCtx.destination);
+                    src.start(0);
+                    window._mobileAudioUnlocked = true;
+                }
+            } catch (e) {}
+
+            // 3. Возобновляем все <audio> теги, если они есть на странице
+            document.querySelectorAll('audio').forEach(a => {
+                if (a.paused && !a.muted && a.dataset.shouldPlay === '1') {
+                    a.play().catch(() => {});
+                }
+            });
+        }
+
+        // Разблокируем при первом касании пальцем, клике или возврате на вкладку с игрой
+        ['touchstart', 'touchend', 'pointerdown', 'click'].forEach(evt => {
+            document.addEventListener(evt, resumeAllAudio, { passive: true });
+        });
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) resumeAllAudio();
+        });
+    })();
+       // 11. ПИТОМЕЦ "ИМПЕРАТОРСКИЙ ДРАКОН" + ОБНОВЛЕНИЕ СЧЁТЧИКА ВКЛАДКИ ПИТОМЦЫ (6)
+    (function addOnlyEmperorDragon() {
+        const oldEfIds = [
+            'ef_blackhole', 'ef_blizzard', 'ef_hellfire', 'ef_glitch_trail', 'ef_matrix', 'ef_wings',
+            'ef_galaxy', 'ef_solar', 'ef_elemental_fire',
+            'ef_fire_red', 'ef_fire_orange', 'ef_fire_yellow', 'ef_fire_green', 'ef_fire_cyan', 'ef_fire_blue', 'ef_fire_purple'
+        ];
+        for (let i = EFFECTS.length - 1; i >= 0; i--) {
+            if (oldEfIds.includes(EFFECTS[i].id)) EFFECTS.splice(i, 1);
+        }
+
+        if (!PETS.some(p => p.id === 'pet_gold_dragon')) {
+            PETS.push({ id: 'pet_gold_dragon', name: 'Императорский Дракон', price: 7500, type: 'emp_dragon', c1: '#ffd700', c2: '#ff4500' });
+        }
+
+        const origDrawPet = drawDetailedPet;
+        drawDetailedPet = function(c, x, y, type, c1, c2, facing, now) {
+            if (type === 'emp_dragon') {
+                drawSoftGlow(c, x, y, 22, '#ffd700', 0.45);
+                origDrawPet(c, x, y, 'dragon', c1, c2, facing, now);
+                c.save();
+                c.translate(x + 6 * facing, y - 10);
+                c.fillStyle = '#fff066';
+                c.beginPath();
+                c.moveTo(-4, 0); c.lineTo(-4, -5); c.lineTo(-1, -2); c.lineTo(0, -6); c.lineTo(1, -2); c.lineTo(4, -5); c.lineTo(4, 0);
+                c.closePath();
+                c.fill();
+                c.restore();
+                return;
+            }
+            return origDrawPet(c, x, y, type, c1, c2, facing, now);
+        };
+
+        setInterval(() => {
+            document.querySelectorAll('button').forEach(btn => {
+                if (/ПИТОМЦЫ\s*\(\d+\)/i.test(btn.textContent)) btn.textContent = `ПИТОМЦЫ (${PETS.length})`;
+            });
+        }, 300);
+    })();
+
 </script>
 </body>
 </html>
