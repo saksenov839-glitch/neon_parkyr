@@ -7174,6 +7174,32 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         }
     };
 })();
+// === ПАТЧ ОПТИМИЗАЦИИ FPS И СКОРОСТИ ФИЗИКИ ===
+(function applyPerformanceBoostPatch() {
+    // 1. Отключаем тяжёлый shadowBlur в Canvas (главный пожиратель FPS на старте карт)
+    try {
+        Object.defineProperty(CanvasRenderingContext2D.prototype, 'shadowBlur', {
+            get: function() { return 0; },
+            set: function() { /* игнорируем размытие теней ради стабильных 60 FPS */ }
+        });
+    } catch (e) {}
+
+    // 2. Компенсация просадок FPS: если кадр рендерился дольше 22 мс, физика делает догоняющий шаг,
+    // чтобы игра не замедлялась в слоу-мо
+    let lastFrameTime = performance.now();
+    const baseUpdatePerf = update;
+    update = function(now) {
+        const dt = now - lastFrameTime;
+        lastFrameTime = now;
+
+        baseUpdatePerf(now);
+
+        // Если FPS просел (например, 30 FPS вместо 60), делаем дополнительный микро-шаг физики
+        if (gameRunning && dt > 26 && dt < 90) {
+            baseUpdatePerf(now);
+        }
+    };
+})();
 
 </script>
 </body>
