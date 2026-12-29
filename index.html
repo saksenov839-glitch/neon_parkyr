@@ -3785,7 +3785,7 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
     const OWNER = 'cepe\u0433a228';
     const PROTECTED_NICKS = [OWNER, 'Granata3491'];
     const DEFAULT_JR_ADMINS = ['лёля', 'леля', 'granata3491'];
-    const CLIENT_VERSION = 119; // <-- Меняй на +1 (116, 117...) при каждом следующем обновлении
+    const CLIENT_VERSION = 121; // <-- Меняй на +1 (116, 117...) при каждом следующем обновлении
 
     window.ADMIN_SECRET = 'DISABLED_ADMIN_KEY';
     window.MODER_SECRET = 'DISABLED_MODER_KEY';
@@ -6504,7 +6504,677 @@ updateTopHUD();platforms=[{x:0,y:380,w:950,h:600}];requestAnimationFrame(loop);
         });
     }
 })();
-ы
+// === ПАТЧ: КНИГА ДОСТИЖЕНИЙ (МАРАФОНЕЦ ДО 10 000 М) ===
+(function applyAchievementsPatch() {
+    const ACHIEVEMENTS = [
+        { id: 'run_500',   title: '🏃 Марафонец I',        desc: 'Пробежать 500 м в бесконечном режиме',    target: 500,    reward: 500,   getVal: () => saveData.bestEndless || 0 },
+        { id: 'run_2500',  title: '🏃 Марафонец II',       desc: 'Пробежать 2 500 м в бесконечном режиме',  target: 2500,   reward: 2500,  getVal: () => saveData.bestEndless || 0 },
+        { id: 'run_10000', title: '🔥 Марафонец III (10К)',desc: 'Пробежать 10 000 м в бесконечном режиме', target: 10000,  reward: 15000, getVal: () => saveData.bestEndless || 0 },
+        { id: 'lvl_50',    title: '🚀 Паркур-Профи',       desc: 'Пройти 50 уникальных уровней',            target: 50,     reward: 2000,  getVal: () => (saveData.completedLevels || []).length },
+        { id: 'lvl_100',   title: '⚡ Повелитель Башен',   desc: 'Пройти все 100 уровней',                  target: 100,    reward: 6000,  getVal: () => (saveData.completedLevels || []).length },
+        { id: 'boss_5',    title: '⚔️ Гроза Боссов',       desc: 'Победить 5 боссов',                       target: 5,      reward: 2500,  getVal: () => (saveData.defeatedBosses || []).length },
+        { id: 'boss_11',   title: '👑 Убийца Финала',      desc: 'Победить всех 11 боссов',                 target: 11,     reward: 10000, getVal: () => (saveData.defeatedBosses || []).length },
+        { id: 'skin_10',   title: '👕 Модник Неона',       desc: 'Собрать 10 скинов в гардеробе',           target: 10,     reward: 1000,  getVal: () => (saveData.ownedSkins || []).length },
+        { id: 'skin_25',   title: '💎 Коллекционер',       desc: 'Собрать 25 скинов в гардеробе',           target: 25,     reward: 4000,  getVal: () => (saveData.ownedSkins || []).length },
+        { id: 'rich_25k',  title: '💰 Капиталист',         desc: 'Накопить на балансе 25 000 🪙',           target: 25000,  reward: 3000,  getVal: () => saveData.coins || 0 },
+        { id: 'rich_100k', title: '🏦 Неоновый Магнат',    desc: 'Накопить на балансе 100 000 🪙',          target: 100000, reward: 12000, getVal: () => saveData.coins || 0 }
+    ];
+
+    function ensureAchSave() {
+        if (!saveData.claimedAchievements) saveData.claimedAchievements = {};
+    }
+
+    const achModal = document.createElement('div');
+    achModal.id = 'ach-screen';
+    achModal.className = 'screen hidden';
+    achModal.style.zIndex = '30';
+    achModal.innerHTML = `
+        <div class="admin-box" style="border-color:#ffd700;max-width:580px">
+            <h3 style="color:#ffd700">🏅 КНИГА ДОСТИЖЕНИЙ</h3>
+            <div style="font-size:.74rem;color:#cbd5e1">Выполняй глобальные цели и забирай крупные награды!</div>
+            <div id="ach-list" class="admin-list" style="max-height:255px;gap:6px"></div>
+            <button class="btn-back" id="btn-close-ach">Закрыть</button>
+        </div>
+    `;
+    document.querySelector('.canvas-container').appendChild(achModal);
+    document.getElementById('btn-close-ach').onclick = () => achModal.classList.add('hidden');
+
+    function openAchievements() {
+        if (!isLoggedIn || isBanned) return;
+        ensureAchSave();
+        const listEl = document.getElementById('ach-list');
+        listEl.innerHTML = '';
+
+        ACHIEVEMENTS.forEach(a => {
+            const cur = Math.min(a.target, a.getVal());
+            const claimed = Boolean(saveData.claimedAchievements[a.id]);
+            const ready = cur >= a.target && !claimed;
+            const pct = Math.floor((cur / a.target) * 100);
+
+            const row = document.createElement('div');
+            row.className = 'admin-row';
+            row.style.borderColor = claimed ? 'rgba(0,255,102,0.4)' : (ready ? '#ffd700' : 'rgba(255,255,255,0.12)');
+            row.innerHTML = `
+                <div style="flex:1">
+                    <strong>${a.title}</strong> <span style="color:#ffd700;font-size:.72rem">(+${a.reward} 🪙)</span>
+                    <div style="font-size:.68rem;color:#94a3b8">${a.desc}</div>
+                    <div style="font-size:.68rem;color:${ready ? '#ffd700' : (claimed ? '#00ff66' : '#00f3ff')};font-weight:800">
+                        Прогресс: ${cur.toLocaleString('ru-RU')} / ${a.target.toLocaleString('ru-RU')} (${pct}%)
+                    </div>
+                </div>
+            `;
+
+            const btn = document.createElement('button');
+            if (claimed) {
+                btn.className = 'btn-unban'; btn.textContent = '✔ ПОЛУЧЕНО'; btn.disabled = true; btn.style.opacity = '0.7';
+            } else if (ready) {
+                btn.className = 'btn-gift'; btn.textContent = `ЗАБРАТЬ +${a.reward} 🪙`;
+                btn.onclick = () => {
+                    saveData.claimedAchievements[a.id] = true;
+                    saveData.coins += a.reward;
+                    saveProgress(); SFX.win();
+                    if (window.showCyberToast) showCyberToast(`🏅 Достижение «${a.title}»: +${a.reward} 🪙!`, 'success');
+                    openAchievements();
+                };
+            } else {
+                btn.className = 'btn-cheat off'; btn.textContent = `${pct}%`; btn.disabled = true;
+            }
+            row.appendChild(btn);
+            listEl.appendChild(row);
+        });
+
+        achModal.classList.remove('hidden');
+    }
+
+    // Добавляем кнопку "🏅 ДОСТИЖЕНИЯ" в меню "⚡ ЕЩЁ"
+    setTimeout(() => {
+        if (!document.getElementById('open-ach-btn')) {
+            const aBtn = document.createElement('button');
+            aBtn.id = 'open-ach-btn';
+            aBtn.className = 'btn-top gold';
+            aBtn.textContent = '🏅 ДОСТИЖЕНИЯ';
+            aBtn.onclick = openAchievements;
+            const dropdown = document.getElementById('hud-more-dropdown');
+            const hudLeft = document.querySelector('.hud-left');
+            if (dropdown) dropdown.appendChild(aBtn);
+            else if (hudLeft) hudLeft.appendChild(aBtn);
+        }
+    }, 550);
+})();
+// === ПАТЧ: СИСТЕМА ПРОМОКОДОВ (СОЗДАНИЕ В АДМИНКЕ + АКТИВАЦИЯ ДЛЯ ИГРОКОВ) ===
+(function applyPromoCodesPatch() {
+    function ensurePromoSave() {
+        if (!saveData.usedPromos) saveData.usedPromos = {};
+    }
+
+    // 1. Окно ввода промокода для игроков
+    const promoModal = document.createElement('div');
+    promoModal.id = 'promo-screen';
+    promoModal.className = 'screen hidden';
+    promoModal.style.zIndex = '31';
+    promoModal.innerHTML = `
+        <div class="auth-card" style="border-color:#00ff66;max-width:400px">
+            <h3 style="color:#00ff66;text-transform:uppercase">🎟️ АКТИВАЦИЯ ПРОМОКОДА</h3>
+            <p style="font-size:.78rem">Введи секретный промокод от администрации, чтобы получить бонусные монеты!</p>
+            <input type="text" id="promo-code-input" class="nick-input" maxlength="20" style="text-transform:uppercase;text-align:center;font-size:.95rem" placeholder="ВВЕДИ КОД...">
+            <div id="promo-status-lbl" style="font-size:.76rem;min-height:16px;font-weight:800"></div>
+            <div style="display:flex;gap:8px;justify-content:center">
+                <button class="btn-main hub" id="btn-activate-promo">АКТИВИРОВАТЬ</button>
+                <button class="btn-back" id="btn-close-promo">Закрыть</button>
+            </div>
+        </div>
+    `;
+    document.querySelector('.canvas-container').appendChild(promoModal);
+    document.getElementById('btn-close-promo').onclick = () => promoModal.classList.add('hidden');
+
+    document.getElementById('btn-activate-promo').onclick = async () => {
+        if (!isLoggedIn || isBanned) return;
+        ensurePromoSave();
+        const inp = document.getElementById('promo-code-input');
+        const st = document.getElementById('promo-status-lbl');
+        const code = (inp.value || '').trim().toUpperCase().replace(/[^A-ZА-Я0-9_-]/g, '');
+
+        if (!code) { st.style.color = '#ef4444'; st.textContent = 'Введи промокод!'; return; }
+        if (saveData.usedPromos[code]) { st.style.color = '#ef4444'; st.textContent = '⛔ Ты уже активировал этот промокод!'; SFX.die(); return; }
+
+        st.style.color = '#ffd700'; st.textContent = 'Проверка кода...';
+        try {
+            const pData = await fetch(`${DB_URL}/promocodes/${code}.json`).then(r => r.json());
+            if (!pData || !pData.reward) {
+                st.style.color = '#ef4444'; st.textContent = '❌ Промокод не найден или истёк!'; SFX.die(); return;
+            }
+            const usedCount = pData.used || 0;
+            const maxUses = pData.maxUses || 1;
+            if (usedCount >= maxUses) {
+                st.style.color = '#ef4444'; st.textContent = '😢 Лимит активаций этого кода исчерпан!'; SFX.die(); return;
+            }
+
+            // Засчитываем активацию
+            saveData.usedPromos[code] = true;
+            saveData.coins += Number(pData.reward);
+            saveProgress();
+            await fetch(`${DB_URL}/promocodes/${code}/used.json`, {
+                method: 'PUT',
+                body: JSON.stringify(usedCount + 1)
+            });
+
+            inp.value = '';
+            st.style.color = '#00ff66';
+            st.textContent = `🎉 Успешно! Начислено +${pData.reward} 🪙`;
+            SFX.win();
+            if (window.showCyberToast) showCyberToast(`🎟️ Промокод ${code}: +${pData.reward} 🪙!`, 'success');
+        } catch (e) {
+            st.style.color = '#ef4444'; st.textContent = 'Ошибка соединения с сервером';
+        }
+    };
+
+    // Добавляем кнопку "🎟️ ПРОМОКОДЫ" в меню "⚡ ЕЩЁ"
+    setTimeout(() => {
+        if (!document.getElementById('open-promo-btn')) {
+            const pBtn = document.createElement('button');
+            pBtn.id = 'open-promo-btn';
+            pBtn.className = 'btn-top';
+            pBtn.style.cssText = 'border-color:#00ff66;color:#86efac;background:rgba(0,255,102,0.16)';
+            pBtn.textContent = '🎟️ ПРОМОКОДЫ';
+            pBtn.onclick = () => {
+                document.getElementById('promo-status-lbl').textContent = '';
+                document.getElementById('promo-code-input').value = '';
+                promoModal.classList.remove('hidden');
+            };
+            const dropdown = document.getElementById('hud-more-dropdown');
+            const hudLeft = document.querySelector('.hud-left');
+            if (dropdown) dropdown.appendChild(pBtn);
+            else if (hudLeft) hudLeft.appendChild(pBtn);
+        }
+    }, 600);
+
+    // 2. Блок управления промокодами внутри Админ-панели (только для Главного админа)
+    async function refreshAdminPromosList() {
+        const listEl = document.getElementById('admin-promos-list');
+        if (!listEl) return;
+        listEl.innerHTML = 'Загрузка кодов...';
+        try {
+            const data = await fetch(`${DB_URL}/promocodes.json`).then(r => r.json()) || {};
+            const entries = Object.values(data).filter(x => x && x.code);
+            listEl.innerHTML = '';
+            if (!entries.length) {
+                listEl.innerHTML = '<div style="color:#94a3b8;font-size:.7rem">Активных промокодов пока нет</div>';
+                return;
+            }
+            entries.forEach(p => {
+                const row = document.createElement('div');
+                row.className = 'admin-row';
+                row.innerHTML = `<div><strong style="color:#00ff66">${p.code}</strong> • Награда: <span style="color:#ffd700">${p.reward} 🪙</span> • Активаций: <b>${p.used || 0}/${p.maxUses}</b></div>`;
+                const delBtn = document.createElement('button');
+                delBtn.className = 'btn-ban';
+                delBtn.textContent = '✖ УДАЛИТЬ';
+                delBtn.onclick = async () => {
+                    await fetch(`${DB_URL}/promocodes/${p.code}.json`, { method: 'DELETE' });
+                    SFX.die();
+                    refreshAdminPromosList();
+                };
+                row.appendChild(delBtn);
+                listEl.appendChild(row);
+            });
+        } catch (e) {
+            listEl.innerHTML = '<div style="color:#ef4444;font-size:.7rem">Ошибка загрузки</div>';
+        }
+    }
+
+    const origOpenAdminPromo = openAdminPanel;
+    openAdminPanel = async function() {
+        await origOpenAdminPromo();
+        const boxEl = document.querySelector('#admin-screen .admin-box');
+        if (!boxEl) return;
+
+        let promoBox = document.getElementById('admin-promo-manager');
+        if (!promoBox) {
+            promoBox = document.createElement('div');
+            promoBox.id = 'admin-promo-manager';
+            promoBox.style.cssText = 'background:rgba(0,255,102,0.06);border:1.5px solid rgba(0,255,102,0.35);border-radius:10px;padding:7px;display:flex;flex-direction:column;gap:5px;margin-top:4px;';
+            promoBox.innerHTML = `
+                <div style="font-size:.75rem;font-weight:900;color:#00ff66;text-align:left">🎟️ СОЗДАНИЕ ПРОМОКОДОВ (ТОЛЬКО ГЛ. АДМИН):</div>
+                <div class="admin-add-row">
+                    <input type="text" id="new-promo-code" class="nick-input" maxlength="20" style="text-transform:uppercase" placeholder="Код (напр. NEON2027)">
+                    <input type="number" id="new-promo-reward" class="nick-input" style="max-width:95px" value="1000" min="10" placeholder="Монеты">
+                    <input type="number" id="new-promo-uses" class="nick-input" style="max-width:85px" value="20" min="1" placeholder="Лимит">
+                    <button class="btn-gift" id="btn-create-promo">+ СОЗДАТЬ</button>
+                </div>
+                <div id="admin-promos-list" class="admin-list" style="max-height:80px"></div>
+            `;
+            boxEl.insertBefore(promoBox, document.getElementById('btn-close-admin'));
+
+            document.getElementById('btn-create-promo').onclick = async () => {
+                if (adminRole !== 'main') return;
+                const code = (document.getElementById('new-promo-code').value || '').trim().toUpperCase().replace(/[^A-ZА-Я0-9_-]/g, '');
+                const reward = parseInt(document.getElementById('new-promo-reward').value, 10) || 0;
+                const maxUses = parseInt(document.getElementById('new-promo-uses').value, 10) || 1;
+                if (code.length < 2 || reward <= 0) { alert('Укажи код и сумму монет!'); return; }
+
+                await fetch(`${DB_URL}/promocodes/${code}.json`, {
+                    method: 'PUT',
+                    body: JSON.stringify({ code, reward, maxUses, used: 0, createdAt: Date.now() })
+                });
+                document.getElementById('new-promo-code').value = '';
+                SFX.win();
+                refreshAdminPromosList();
+            };
+        }
+
+        promoBox.classList.toggle('hidden', adminRole !== 'main');
+        if (adminRole === 'main') refreshAdminPromosList();
+    };
+})();
+// === МАСШТАБНЫЙ RP-ПАТЧ: БИЗНЕСЫ С ФИНКОЙ + ГОЛОД (КАФЕ) + ПАТРОНЫ И БРОНИКИ ===
+(function applyRpBusinessHungerAmmoPatch() {
+    function ensureRpSurvivalSave() {
+        if (saveData.hunger === undefined) saveData.hunger = 100;
+        if (saveData.armor === undefined) saveData.armor = 0;
+        if (saveData.ammo === undefined) saveData.ammo = 45;
+    }
+
+    const BIZ_DEFS = [
+        { id: 'cafe',    room: 1, x: 1550, name: '🍔 Кибер-Кафе',       price: 20000,  passivePerMin: 180, color: '#00ff66' },
+        { id: 'gunshop', room: 2, x: 340,  name: '🔫 Оружейный Завод',  price: 45000,  passivePerMin: 320, color: '#ef4444' },
+        { id: 'mine',    room: 3, x: 1500, name: '⛏️ Кристальная Шахта', price: 75000,  passivePerMin: 500, color: '#b537f2' },
+        { id: 'stadium', room: 4, x: 650,  name: '🏟️ Неон-Стадион',     price: 120000, passivePerMin: 800, color: '#ffd700' }
+    ];
+
+    let serverBusinesses = {};
+    let lastBizSync = 0;
+
+    async function syncBusinessesFromServer() {
+        try {
+            const data = await fetch(`${DB_URL}/businesses.json`).then(r => r.json());
+            serverBusinesses = data || {};
+        } catch (e) {}
+    }
+    syncBusinessesFromServer();
+    setInterval(syncBusinessesFromServer, 6000);
+
+    // Пополнение финки (сейфа) бизнеса от покупок игроков или пассивного дохода
+    async function addBusinessFinka(bizId, amount) {
+        if (amount <= 0) return;
+        try {
+            const cur = await fetch(`${DB_URL}/businesses/${bizId}.json`).then(r => r.json());
+            if (!cur || !cur.owner) return;
+            const newFinka = (cur.finka || 0) + Math.round(amount);
+            await fetch(`${DB_URL}/businesses/${bizId}/finka.json`, {
+                method: 'PUT',
+                body: JSON.stringify(newFinka)
+            });
+            if (serverBusinesses[bizId]) serverBusinesses[bizId].finka = newFinka;
+        } catch (e) {}
+    }
+
+    // Начисление пассивной финки владельцам раз в 30 секунд (если они онлайн)
+    setInterval(() => {
+        if (!isLoggedIn || isBanned) return;
+        BIZ_DEFS.forEach(b => {
+            const info = serverBusinesses[b.id];
+            if (info && info.owner === saveData.nickname) {
+                addBusinessFinka(b.id, Math.round(b.passivePerMin / 2));
+            }
+        });
+    }, 30000);
+
+    // 1. СИСТЕМА ГОЛОДА (В ХАБЕ СЫТОСТЬ ПАДАЕТ, ПРИ 0% ТЕРЯЕТСЯ HP)
+    setInterval(() => {
+        if (!isLoggedIn || isBanned || !gameRunning || spectateTargetId) return;
+        if (gameMode !== 'hub') return;
+        ensureRpSurvivalSave();
+
+        if (saveData.hunger > 0) {
+            saveData.hunger = Math.max(0, +(saveData.hunger - 0.5).toFixed(1));
+        } else {
+            playerHp = Math.max(0, playerHp - 4);
+            if (playerHp <= 0) {
+                playerHp = 100;
+                saveData.hunger = 40;
+                player.x = 180;
+                player.y = 320;
+                SFX.die();
+                if (window.showCyberToast) showCyberToast('💀 Вы потеряли сознание от голода! Поешьте в Кибер-Кафе (Зал 1)!', 'error');
+            }
+        }
+    }, 2000);
+
+    // 2. МОДАЛЬНОЕ ОКНО: КИБЕР-КАФЕ, ОРУЖЕЙКА (ПАТРОНЫ/БРОНЯ) И УПРАВЛЕНИЕ БИЗНЕСАМИ
+    const rpModal = document.createElement('div');
+    rpModal.id = 'rp-biz-screen';
+    rpModal.className = 'screen hidden';
+    rpModal.style.zIndex = '32';
+    rpModal.innerHTML = `
+        <div class="admin-box" style="border-color:#00ff66;max-width:620px">
+            <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap">
+                <button class="tab-btn active" id="rptab-cafe">🍔 КИБЕР-КАФЕ</button>
+                <button class="tab-btn" id="rptab-ammo">🔫 ПАТРОНЫ И БРОНЯ</button>
+                <button class="tab-btn" id="rptab-biz">🏢 БИЗНЕСЫ И ФИНКА</button>
+            </div>
+
+            <div style="font-size:.75rem;color:#cbd5e1;margin-top:4px">
+                Баланс: <strong id="rp-coins-lbl" style="color:#ffd700">0</strong> 🪙 • 
+                Сытость: <strong id="rp-hunger-lbl" style="color:#00ff66">100%</strong> • 
+                Броня: <strong id="rp-armor-lbl" style="color:#38bdf8">0</strong> • 
+                Патроны: <strong id="rp-ammo-lbl" style="color:#facc15">0</strong>
+            </div>
+
+            <!-- Вкладка КАФЕ -->
+            <div id="rppanel-cafe" class="admin-list" style="max-height:200px;gap:6px;margin-top:6px"></div>
+
+            <!-- Вкладка ПАТРОНЫ И БРОНЯ -->
+            <div id="rppanel-ammo" class="admin-list hidden" style="max-height:200px;gap:6px;margin-top:6px"></div>
+
+            <!-- Вкладка БИЗНЕСЫ И ФИНКА -->
+            <div id="rppanel-biz" class="admin-list hidden" style="max-height:220px;gap:6px;margin-top:6px"></div>
+
+            <button class="btn-back" id="btn-close-rp" style="margin-top:6px">Закрыть</button>
+        </div>
+    `;
+    document.querySelector('.canvas-container').appendChild(rpModal);
+    document.getElementById('btn-close-rp').onclick = () => { rpModal.classList.add('hidden'); gameRunning = true; };
+
+    function switchRpTab(tab) {
+        ['cafe', 'ammo', 'biz'].forEach(t => {
+            document.getElementById('rptab-' + t).classList.toggle('active', t === tab);
+            document.getElementById('rppanel-' + t).classList.toggle('hidden', t !== tab);
+        });
+        refreshRpModal();
+    }
+    ['cafe', 'ammo', 'biz'].forEach(t => document.getElementById('rptab-' + t).onclick = () => switchRpTab(t));
+
+    const CAFE_MENU = [
+        { name: '🥤 Неон-Энергетик',    price: 80,  hunger: 25,  hp: 10 },
+        { name: '🍔 Кибер-Бургер',      price: 160, hunger: 50,  hp: 30 },
+        { name: '🍜 Острый Рамен 2027', price: 320, hunger: 100, hp: 60 },
+        { name: '🥩 Космический Стейк', price: 550, hunger: 100, hp: 100 }
+    ];
+
+    const AMMO_MENU = [
+        { name: '🔫 Пачка патронов (+30 шт.)',   price: 250, ammo: 30,  armor: 0 },
+        { name: '📦 Ящик патронов (+100 шт.)',   price: 700, ammo: 100, armor: 0 },
+        { name: '🦺 Лёгкий Бронежилет (+50)',     price: 400, ammo: 0,   armor: 50 },
+        { name: '🛡️ Тяжёлый Кибер-Броник (+100)', price: 800, ammo: 0,   armor: 100 }
+    ];
+
+    async function refreshRpModal() {
+        if (!isLoggedIn || isBanned) return;
+        ensureRpSurvivalSave();
+        await syncBusinessesFromServer();
+
+        document.getElementById('rp-coins-lbl').textContent = saveData.coins;
+        document.getElementById('rp-hunger-lbl').textContent = Math.round(saveData.hunger) + '%';
+        document.getElementById('rp-armor-lbl').textContent = saveData.armor;
+        document.getElementById('rp-ammo-lbl').textContent = saveData.ammo;
+
+        // 1. Рендер Кафе (80% выручки идёт в финку владельца Кибер-Кафе)
+        const cafeList = document.getElementById('rppanel-cafe');
+        cafeList.innerHTML = '';
+        CAFE_MENU.forEach(item => {
+            const row = document.createElement('div');
+            row.className = 'admin-row';
+            row.innerHTML = `<div><strong>${item.name}</strong> <span style="color:#00ff66;font-size:.7rem">(+${item.hunger}% сытости, +${item.hp} HP)</span></div>`;
+            const btn = document.createElement('button');
+            btn.className = 'btn-gift';
+            btn.textContent = `КУПИТЬ ${item.price} 🪙`;
+            btn.onclick = async () => {
+                if (saveData.coins < item.price) { SFX.die(); alert('Недостаточно монет!'); return; }
+                saveData.coins -= item.price;
+                saveData.hunger = Math.min(100, (saveData.hunger || 0) + item.hunger);
+                playerHp = Math.min(100, playerHp + item.hp);
+                saveProgress(); SFX.win();
+                await addBusinessFinka('cafe', item.price * 0.8);
+                if (window.showCyberToast) showCyberToast(`🍔 Вы съели «${item.name}»! Сытость: ${Math.round(saveData.hunger)}%`, 'success');
+                refreshRpModal();
+            };
+            row.appendChild(btn);
+            cafeList.appendChild(row);
+        });
+
+        // 2. Рендер Патронов и Брони (80% выручки идёт в финку владельца Оружейного Завода)
+        const ammoList = document.getElementById('rppanel-ammo');
+        ammoList.innerHTML = '';
+        AMMO_MENU.forEach(item => {
+            const row = document.createElement('div');
+            row.className = 'admin-row';
+            row.innerHTML = `<div><strong>${item.name}</strong></div>`;
+            const btn = document.createElement('button');
+            btn.className = 'btn-gift';
+            btn.textContent = `КУПИТЬ ${item.price} 🪙`;
+            btn.onclick = async () => {
+                if (saveData.coins < item.price) { SFX.die(); alert('Недостаточно монет!'); return; }
+                saveData.coins -= item.price;
+                if (item.ammo > 0) saveData.ammo = (saveData.ammo || 0) + item.ammo;
+                if (item.armor > 0) saveData.armor = Math.min(100, (saveData.armor || 0) + item.armor);
+                saveProgress(); SFX.win();
+                await addBusinessFinka('gunshop', item.price * 0.8);
+                if (window.showCyberToast) showCyberToast(`🔫 Куплено: ${item.name}!`, 'success');
+                refreshRpModal();
+            };
+            row.appendChild(btn);
+            ammoList.appendChild(row);
+        });
+
+        // 3. Рендер Бизнесов и Финки
+        const bizList = document.getElementById('rppanel-biz');
+        bizList.innerHTML = '';
+        BIZ_DEFS.forEach(b => {
+            const info = serverBusinesses[b.id] || {};
+            const hasOwner = Boolean(info.owner);
+            const isMine = info.owner === saveData.nickname;
+            const finka = info.finka || 0;
+
+            const row = document.createElement('div');
+            row.className = 'admin-row';
+            row.style.borderColor = isMine ? '#00ff66' : (hasOwner ? 'rgba(255,215,0,0.4)' : 'rgba(255,255,255,0.15)');
+            row.innerHTML = `
+                <div>
+                    <strong style="color:${b.color}">${b.name}</strong> <span style="color:#94a3b8;font-size:.68rem">(Зал ${b.room} • +${b.passivePerMin} 🪙/мин)</span>
+                    <div style="font-size:.7rem;color:#e2e8f0">
+                        Владелец: <b>${hasOwner ? info.owner : 'Свободен (Гос-во)'}</b> • 
+                        💰 Финка в сейфе: <strong style="color:#ffd700">${finka} 🪙</strong>
+                    </div>
+                </div>
+            `;
+
+            const btns = document.createElement('div');
+            btns.style.display = 'flex';
+            btns.style.gap = '4px';
+
+            if (!hasOwner) {
+                const buyBtn = document.createElement('button');
+                buyBtn.className = 'btn-gift';
+                buyBtn.textContent = `КУПИТЬ (${b.price.toLocaleString('ru-RU')} 🪙)`;
+                buyBtn.onclick = async () => {
+                    if (saveData.coins < b.price) { SFX.die(); alert(`Недостаточно монет! Нужно ${b.price} 🪙`); return; }
+                    saveData.coins -= b.price;
+                    saveProgress();
+                    await fetch(`${DB_URL}/businesses/${b.id}.json`, {
+                        method: 'PUT',
+                        body: JSON.stringify({ id: b.id, owner: saveData.nickname, finka: 0, boughtAt: Date.now() })
+                    });
+                    SFX.win();
+                    if (window.showCyberToast) showCyberToast(`🏢 Поздравляем! Вы купили бизнес «${b.name}»!`, 'success');
+                    refreshRpModal();
+                };
+                btns.appendChild(buyBtn);
+            } else if (isMine) {
+                const takeBtn = document.createElement('button');
+                takeBtn.className = 'btn-unban';
+                takeBtn.textContent = `💰 СНЯТЬ ФИНКУ (${finka} 🪙)`;
+                takeBtn.onclick = async () => {
+                    if (finka <= 0) { alert('В сейфе пока пусто!'); return; }
+                    saveData.coins += finka;
+                    saveProgress();
+                    await fetch(`${DB_URL}/businesses/${b.id}/finka.json`, { method: 'PUT', body: JSON.stringify(0) });
+                    SFX.win();
+                    if (window.showCyberToast) showCyberToast(`💰 Снята финка с «${b.name}»: +${finka} 🪙!`, 'success');
+                    refreshRpModal();
+                };
+                btns.appendChild(takeBtn);
+            } else if (b.room === 2 || b.room === 3) {
+                // В криминальных залах (2 и 3) можно устроить налёт и забрать 25% чужой финки
+                const raidBtn = document.createElement('button');
+                raidBtn.className = 'btn-ban';
+                raidBtn.textContent = '💣 ОГРАБИТЬ (25%)';
+                raidBtn.onclick = async () => {
+                    const now = Date.now();
+                    if (saveData.lastBizRaid && now - saveData.lastBizRaid < 600000) {
+                        alert('⏳ Налёт можно устраивать раз в 10 минут!');
+                        return;
+                    }
+                    if (finka < 200) { alert('В сейфе слишком мало монет для ограбления!'); return; }
+                    const loot = Math.floor(finka * 0.25);
+                    saveData.lastBizRaid = now;
+                    saveData.coins += loot;
+                    saveProgress();
+                    await fetch(`${DB_URL}/businesses/${b.id}/finka.json`, { method: 'PUT', body: JSON.stringify(finka - loot) });
+                    SFX.win();
+                    if (window.showCyberToast) showCyberToast(`💣 Налёт удался! Украдено ${loot} 🪙 из сейфа ${info.owner}!`, 'warn');
+                    refreshRpModal();
+                };
+                btns.appendChild(raidBtn);
+            }
+
+            row.appendChild(btns);
+            bizList.appendChild(row);
+        });
+    }
+
+    // Добавляем кнопку в меню "⚡ ЕЩЁ"
+    setTimeout(() => {
+        if (!document.getElementById('open-rp-biz-btn')) {
+            const bBtn = document.createElement('button');
+            bBtn.id = 'open-rp-biz-btn';
+            bBtn.className = 'btn-top gold';
+            bBtn.textContent = '🏢 БИЗНЕСЫ / 🍔 КАФЕ / 🔫 ПАТРОНЫ';
+            bBtn.onclick = () => { switchRpTab('biz'); rpModal.classList.remove('hidden'); };
+            const dropdown = document.getElementById('hud-more-dropdown');
+            const hudLeft = document.querySelector('.hud-left');
+            if (dropdown) dropdown.insertBefore(bBtn, dropdown.firstChild);
+            else if (hudLeft) hudLeft.appendChild(bBtn);
+        }
+    }, 700);
+
+    // 3. РАСХОД ПАТРОНОВ ПРИ СТРЕЛЬБЕ И ЗАЩИТА БРОНЁЙ В PVP
+    const origAttackAmmo = performHubAttack;
+    performHubAttack = function() {
+        if (gameMode === 'hub' && gameRunning && !spectateTargetId && !isGreenZoneNow() && attackCooldown <= 0) {
+            ensureRpSurvivalSave();
+            const w = getCurWeapon();
+            if (w.type === 'ranged') {
+                if ((saveData.ammo || 0) <= 0) {
+                    SFX.die();
+                    if (window.showCyberToast) showCyberToast('🔫 Закончились патроны! Купи в Оружейном Заводе (Зал 2)!', 'error');
+                    return;
+                }
+                saveData.ammo--;
+                saveProgress();
+            }
+        }
+        return origAttackAmmo();
+    };
+
+    // Перехватываем входящий PvP-урон, чтобы сначала тратилась Броня
+    const prevFetchArmor = window.fetch;
+    window.fetch = function(url, opts) {
+        if (typeof url === 'string' && url.includes('/gifts/') && (!opts || !opts.method || opts.method === 'GET')) {
+            return prevFetchArmor.apply(this, arguments).then(async res => {
+                const clone = res.clone();
+                try {
+                    const data = await clone.json();
+                    if (data && saveData && saveData.armor > 0) {
+                        for (const k in data) {
+                            const g = data[k];
+                            if (g && g.type === 'pvpHit' && g.dmg > 0) {
+                                const absorbed = Math.min(saveData.armor, g.dmg);
+                                saveData.armor -= absorbed;
+                                playerHp = Math.min(100, playerHp + absorbed); // компенсируем снятое базовым кодом HP
+                                saveProgress();
+                            }
+                        }
+                    }
+                } catch (e) {}
+                return res;
+            });
+        }
+        return prevFetchArmor.apply(this, arguments);
+    };
+
+    // 4. ОТРИСОВКА ЗДАНИЙ БИЗНЕСОВ В ЗАЛАХ ХАБА И ИНДИКАТОРОВ СЫТОСТИ / БРОНИ / ПАТРОНОВ
+    const origInteractBiz = interactHub;
+    interactHub = function() {
+        if (gameMode === 'hub' && gameRunning && !spectateTargetId) {
+            for (const b of BIZ_DEFS) {
+                if (b.room === hubRoom && Math.abs((player.x + 14) - (b.x + 45)) < 85 && player.y > 220) {
+                    switchRpTab(b.id === 'cafe' ? 'cafe' : (b.id === 'gunshop' ? 'ammo' : 'biz'));
+                    rpModal.classList.remove('hidden');
+                    return;
+                }
+            }
+        }
+        return origInteractBiz();
+    };
+
+    const origDrawBiz = draw;
+    draw = function(now) {
+        origDrawBiz(now);
+        if (!gameRunning) return;
+
+        ensureRpSurvivalSave();
+
+        // Отрисовка фасадов бизнесов в текущем зале Хаба
+        if (gameMode === 'hub') {
+            ctx.save();
+            ctx.translate(-cameraX, -cameraY);
+            BIZ_DEFS.forEach(b => {
+                if (b.room !== hubRoom) return;
+                const info = serverBusinesses[b.id] || {};
+                const bx = b.x, by = 310, bw = 92, bh = 90;
+
+                ctx.fillStyle = '#0d111f';
+                ctx.strokeStyle = b.color;
+                ctx.lineWidth = 2.5;
+                ctx.fillRect(bx, by, bw, bh);
+                ctx.strokeRect(bx, by, bw, bh);
+
+                ctx.textAlign = 'center';
+                ctx.fillStyle = b.color;
+                ctx.font = 'bold 11px sans-serif';
+                ctx.fillText(`${b.name} [E]`, bx + bw / 2, by - 22);
+                ctx.fillStyle = '#ffd700';
+                ctx.font = 'bold 10px sans-serif';
+                ctx.fillText(info.owner ? `Владелец: ${info.owner} • Финка: ${info.finka || 0} 🪙` : `Свободен (${b.price.toLocaleString('ru-RU')} 🪙)`, bx + bw / 2, by - 9);
+            });
+            ctx.restore();
+
+            // Компактная панель выживания в правом нижнем углу экрана (Сытость, Броня, Патроны)
+            if (!spectateTargetId) {
+                const sx = canvas.width - 235, sy = canvas.height - 34;
+                ctx.save();
+                ctx.fillStyle = 'rgba(6, 10, 22, 0.86)';
+                ctx.strokeStyle = 'rgba(0, 243, 255, 0.4)';
+                ctx.lineWidth = 1.2;
+                ctx.fillRect(sx, sy, 225, 24);
+                ctx.strokeRect(sx, sy, 225, 24);
+
+                ctx.font = 'bold 11px sans-serif';
+                ctx.textAlign = 'left';
+                const hCol = saveData.hunger > 30 ? '#00ff66' : '#ef4444';
+                ctx.fillStyle = hCol;
+                ctx.fillText(`🍗 ${Math.round(saveData.hunger)}%`, sx + 8, sy + 16);
+
+                ctx.fillStyle = '#38bdf8';
+                ctx.fillText(`🛡️ ${saveData.armor}`, sx + 78, sy + 16);
+
+                ctx.fillStyle = '#facc15';
+                ctx.fillText(`🔫 ${saveData.ammo}`, sx + 146, sy + 16);
+                ctx.restore();
+            }
+        }
+    };
+})();
+
 </script>
 </body>
 </html>
